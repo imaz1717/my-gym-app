@@ -41,11 +41,12 @@
   }
 
   // settings: {provider:'gemini'|'claude', key, model}
-  async function ask(settings, { system, text, image, json, maxTokens }) {
+  async function ask(settings, { system, text, image, images, json, maxTokens }) {
+    const imgs = (images || []).concat(image ? [image] : []);
     if (!settings || !settings.key) throw new Error('Add your AI API key in Me → AI settings first.');
     if (settings.provider === 'claude') {
       const content = [];
-      if (image) content.push({ type: 'image', source: { type: 'base64', media_type: image.mime || 'image/jpeg', data: image.b64 } });
+      imgs.forEach(im => content.push({ type: 'image', source: { type: 'base64', media_type: im.mime || 'image/jpeg', data: im.b64 } }));
       content.push({ type: 'text', text: text + (json ? '\n\nRespond with ONLY valid JSON, no other text.' : '') });
       const body = { model: settings.model || 'claude-sonnet-5-5', max_tokens: maxTokens || 2000, system, messages: [{ role: 'user', content }] };
       const r = await http('POST', 'https://api.anthropic.com/v1/messages', {
@@ -60,7 +61,7 @@
     // Gemini
     const model = settings.model || 'gemini-flash-latest';
     const parts = [];
-    if (image) parts.push({ inline_data: { mime_type: image.mime || 'image/jpeg', data: image.b64 } });
+    imgs.forEach(im => parts.push({ inline_data: { mime_type: im.mime || 'image/jpeg', data: im.b64 } }));
     parts.push({ text });
     const body = { contents: [{ role: 'user', parts }], systemInstruction: { parts: [{ text: system }] }, generationConfig: { temperature: 0.3, maxOutputTokens: maxTokens || 4000 } };
     if (json) body.generationConfig.responseMimeType = 'application/json';
@@ -78,7 +79,7 @@
   const FOOD_SCHEMA = `{"items":[{"name":"string","portion":"e.g. 2 rotis / 1 katori (150 g)","grams":number,"kcal":number,"protein":number,"carbs":number,"fat":number,"fiber":number,"sugar":number,"sodium":number}],"meal_name":"short name","confidence":"low|medium|high","notes":"one short sentence: assumptions, hidden oil/ghee, tips"}`;
 
   function foodSystem(profile) {
-    return `You are a precise nutritionist who estimates nutrition from meal photos and descriptions. The user mostly eats ${profile.cuisine || 'Indian'} food and is ${({ veg: 'vegetarian', egg: 'eggetarian', nonveg: 'non-vegetarian', vegan: 'vegan' })[profile.diet] || 'non-vegetarian'}. ` +
+    return `You are a precise nutritionist who estimates nutrition from meal photos and descriptions. The user mostly eats ${profile.cuisine || 'Indian'} food and is ${({ veg: 'vegetarian', egg: 'eggetarian', nonveg: 'non-vegetarian', vegan: 'vegan' })[profile.diet] || 'of unspecified diet'}. ` +
       `Identify every distinct food and drink, estimate the portion in grams using plate, bowl, katori and hand sizes as scale, and include typical cooking oil or ghee for home or restaurant style. ` +
       `Units: protein, carbs, fat, fiber and sugar in grams; sodium in mg; energy in kcal. Use realistic Indian household values (e.g. 1 medium roti ≈ 30 g dough ≈ 80 kcal; 1 katori dal ≈ 150 g). ` +
       `If the user gives a correction or description, trust it over the photo. Output JSON exactly matching: ${FOOD_SCHEMA}`;
@@ -110,5 +111,20 @@
     return ask(settings, { system, text: `My data:\n${contextText}\n\nConversation so far:\n${convo}\n\nUser: ${question}`, maxTokens: 1200 });
   }
 
-  window.AI = { call, http, ask, analyzeFood, customWorkout, coach, hasNative };
+  async function analyzeBody(settings, profile, image) {
+    const system = 'You are an experienced fitness coach assessing physique from a photo for a private fitness app. Be objective and kind. Output JSON only.';
+    const text = `This is the user's own photo (${profile.sex === 'f' ? 'female' : 'male'}, ${profile.age || '?'} y, ${profile.heightCm || '?'} cm, ${profile.weightKg || '?'} kg). Classify their current body type as exactly one of: slim, average, skinnyfat, stocky, overweight, obese. Estimate body fat %. JSON: {"body_type":"...","body_fat_pct":number,"notes":"one short, encouraging sentence on what to focus on"}`;
+    const r = await ask(settings, { system, text, image, json: true, maxTokens: 800 });
+    const ok = ['slim', 'average', 'skinnyfat', 'stocky', 'overweight', 'obese'];
+    return { type: ok.includes(r.body_type) ? r.body_type : null, bf: Math.round(+r.body_fat_pct || 0) || null, notes: r.notes || '' };
+  }
+
+  async function analyzeEquipment(settings, images) {
+    const system = 'You identify home workout equipment in photos. Output JSON only.';
+    const text = 'List the workout equipment visible in these photos of my home. Read weight markings on kettlebells/dumbbells/plates if visible. JSON: {"kettlebell":bool,"kb_weights":"e.g. 12 kg, 16 kg or empty","dumbbells":bool,"db_weights":"string or empty","pullupBar":bool,"bands":bool,"barbell":bool,"bench":bool,"other":["mat","skipping rope",...],"summary":"one short sentence"}';
+    const r = await ask(settings, { system, text, images, json: true, maxTokens: 800 });
+    return r;
+  }
+
+  window.AI = { analyzeBody, analyzeEquipment, call, http, ask, analyzeFood, customWorkout, coach, hasNative };
 })();

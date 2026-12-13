@@ -359,7 +359,11 @@
 
   function injuryList(p) {
     const i = p.injuries || {};
-    return ['knee', 'back', 'shoulder', 'wrist'].filter(k => i[k]);
+    // Map every body area to the exercise-avoid tags used in the library.
+    const map = { knee: ['knee'], ankle: ['knee'], hip: ['knee', 'back'], back: ['back'], neck: ['shoulder', 'back'], shoulder: ['shoulder'], elbow: ['wrist'], wrist: ['wrist'] };
+    const out = new Set();
+    Object.keys(i).forEach(k => { if (i[k]) (map[k] || []).forEach(x => out.add(x)); });
+    return Array.from(out);
   }
 
   // Equipment preference ranking for a mode: first = primary.

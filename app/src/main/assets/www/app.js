@@ -154,6 +154,7 @@
     const d = ensureDay(VIEW), e = E.dayTotals(d), t = d.targets;
     let h = dayNav();
     h += `<div class="card totals"><div><b>${fmt(e.kcal)}</b><small>/ ${fmt(t.kcal)} kcal</small></div><div><b>${fmt(e.protein)}g</b><small>protein</small></div><div><b>${fmt(e.carbs)}g</b><small>carbs</small></div><div><b>${fmt(e.fat)}g</b><small>fat</small></div><div><b>${fmt(e.fiber)}g</b><small>fibre</small></div></div>`;
+    if (!DB.profile.foodSet) h += `<div class="card warn" data-act="foodPrefs">🍽️ Set your food preferences (veg / non-veg, cuisine, allergies) so meal photos are read correctly. <u>Set now</u></div>`;
     h += `<div class="addrow"><button data-act="photo" data-cam="1">📷 Camera</button><button data-act="photo" data-cam="0">🖼️ Gallery</button><button data-act="describe">✍️ Describe</button><button data-act="manual">➕ Manual</button><button data-act="recent">🕘 Recent</button></div>`;
     MEALS.forEach(mt => {
       const ms = d.meals.map((m, i) => ({ m, i })).filter(x => x.m.type === mt);
@@ -420,7 +421,7 @@
       ${weightChart(ws)}<button class="primary" data-act="body">Log weight / waist / sleep</button></div>`;
     h += `<div class="card"><div class="mini-h">🎯 How your targets are set</div><div class="kv"><span>BMR (at rest)</span><b>${fmt(bt.bmr)} kcal</b><span>Maintenance (TDEE)</span><b>${fmt(bt.tdee)} kcal</b><span>${bt.delta < 0 ? 'Deficit' : 'Surplus'}${p.calibration ? ' (incl. trend fix ' + (p.calibration > 0 ? '+' : '') + p.calibration + ')' : ''}</span><b>${bt.delta > 0 ? '+' : ''}${fmt(bt.delta)} kcal</b><span>Base calories</span><b>${fmt(bt.kcal)} kcal</b><span>Protein</span><b>${bt.protein} g</b><span>Carbs / Fat</span><b>${bt.carbs} / ${bt.fat} g</b><span>Fibre</span><b>${bt.fiber} g</b><span>Water</span><b>${(bt.water / 1000).toFixed(1)} L</b><span>Steps</span><b>${fmt(bt.steps)}</b><span>Expected change</span><b>${bt.ratePerWeek ? (bt.goal === 'lose' ? '−' : '+') + bt.ratePerWeek + ' kg/wk' : '—'}</b></div><small class="muted">Each day's targets start here and then change based on the day before. Logging your weight weekly lets the app correct the plan from your real trend.</small></div>`;
     h += `<div class="card"><div class="mini-h">🤖 Ask your coach</div><div class="chat">${DB.chat.slice(-6).map(m => `<div class="msg ${m.role}">${esc(m.text).replace(/\n/g, '<br>')}</div>`).join('') || '<small class="muted">Ask anything: "What should I eat for dinner to hit protein?", "My knee hurts on lunges, what instead?"</small>'}</div><div class="row"><input id="cq" placeholder="Ask…"><button class="primary sm" data-act="ask">Send</button></div></div>`;
-    h += `<div class="stack"><button class="ghost" data-act="editProfile">👤 Edit profile & goals</button><button class="ghost" data-act="aiSettings">🔑 AI settings</button><button class="ghost" data-act="backup">💾 Export backup</button><button class="ghost" data-act="restore">📂 Import backup</button><button class="danger" data-act="reset">Reset everything</button></div><p class="foot">GymCoach · your data stays on this phone. Not medical advice: check with a doctor before big changes, especially with health conditions.</p>`;
+    h += `<div class="stack"><button class="ghost" data-act="editProfile">👤 Edit profile & goals</button><button class="ghost" data-act="foodPrefs">🍽️ Food preferences</button><button class="ghost" data-act="aiSettings">🔑 AI settings</button><button class="ghost" data-act="backup">💾 Export backup</button><button class="ghost" data-act="restore">📂 Import backup</button><button class="danger" data-act="reset">Reset everything</button></div><p class="foot">GymCoach · your data stays on this phone. Not medical advice: check with a doctor before big changes, especially with health conditions.</p>`;
     return h;
   }
 
@@ -470,7 +471,7 @@
 
   function contextSummary() {
     const p = DB.profile, bt = E.baseTargets(p);
-    let s = `Profile: ${p.sex === 'f' ? 'female' : 'male'}, ${p.age}y, ${p.heightCm}cm, ${p.weightKg}kg → target ${p.targetWeightKg}kg, ${p.targetBody}. Diet: ${p.diet}. Allergies: ${p.allergies || 'none'}. Injuries: ${Object.keys(p.injuries || {}).filter(k => p.injuries[k]).join(', ') || 'none'} ${p.injuryNotes || ''}. Base targets: ${bt.kcal} kcal, ${bt.protein}g protein, ${bt.fiber}g fibre, ${bt.steps} steps.\n`;
+    let s = `Profile: ${p.sex === 'f' ? 'female' : 'male'}, ${p.age}y, ${p.heightCm}cm, ${p.weightKg}kg → target ${p.targetWeightKg}kg, ${p.targetBody}. Diet: ${p.diet || 'not set'}. Allergies: ${p.allergies || 'none'}. Injuries: ${Object.keys(p.injuries || {}).filter(k => p.injuries[k]).join(', ') || 'none'} ${p.injuryNotes || ''}. Base targets: ${bt.kcal} kcal, ${bt.protein}g protein, ${bt.fiber}g fibre, ${bt.steps} steps.\n`;
     for (let i = 6; i >= 0; i--) {
       const k = E.addDays(today(), -i), d = DB.days[k]; if (!d || !d.targets) continue;
       const e = E.dayTotals(d);
@@ -480,94 +481,245 @@
   }
 
   // ---------------- profile / onboarding ----------------
+  const INJURIES = [['knee', 'Knees'], ['back', 'Lower back'], ['shoulder', 'Shoulders'], ['neck', 'Neck'], ['wrist', 'Wrists'], ['elbow', 'Elbows'], ['hip', 'Hips'], ['ankle', 'Ankles']];
+  const HOME_EQ = [['kettlebell', '🔔 Kettlebell(s)'], ['dumbbells', '🏋️ Dumbbells'], ['pullupBar', '🪜 Pull-up bar'], ['bands', '🎗️ Resistance bands'], ['barbell', '🏋️ Barbell & plates'], ['bench', '🪑 Bench']];
+  // Photos picked during setup/edit live here until they're analysed (full-size images aren't stored).
+  let PH = { body: null, equip: [] };
+
+  function bodyGrid(name, types, selected, sex) {
+    return `<div class="bodies ${types.length === 4 ? 'four' : ''}" data-grid="${name}">${types.map(t => `<button type="button" class="bodycard ${t === selected ? 'sel' : ''}" data-body="${name}" data-v="${t}">${window.Bodies.svg(t, sex)}<b>${window.Bodies.TYPES[t].label}</b><small>${window.Bodies.TYPES[t].sub}</small></button>`).join('')}</div><input type="hidden" name="${name}" value="${selected || ''}">`;
+  }
+
+  function injuryLabel(inj) {
+    const on = INJURIES.filter(([k]) => inj[k]).map(([, l]) => l);
+    return on.length ? on.join(', ') : 'None';
+  }
+
   function profileForm(p, first) {
     p = p || {};
-    const eq = p.equipment || {}, inj = p.injuries || {};
-    const opt = (name, val, list) => list.map(([v, l]) => `<option value="${v}" ${String(val) === String(v) ? 'selected' : ''}>${l}</option>`).join('');
+    const eq = p.equipment || {}, inj = p.injuries || {}, sex = p.sex || 'm', where = p.trainWhere || (eq.gym ? 'gym' : '');
+    const opt = (val, list) => list.map(([v, l]) => `<option value="${v}" ${String(val) === String(v) ? 'selected' : ''}>${l}</option>`).join('');
+    const bodyThumb = PH.body ? 'data:image/jpeg;base64,' + PH.body.thumb : p.bodyPhoto;
     return `<form id="pf" class="pf">
       ${first ? '<h2>Let\'s build your plan 💪</h2><p class="muted">Answer once. You can change anything later in Me → Edit profile.</p>' : '<h3>Edit profile & goals</h3>'}
       <fieldset><legend>About you</legend>
         <label>Name</label><input name="name" value="${esc(p.name || '')}">
-        <div class="row"><div><label>Sex</label><select name="sex">${opt('sex', p.sex || 'm', [['m', 'Male'], ['f', 'Female']])}</select></div><div><label>Age</label><input name="age" type="number" inputmode="numeric" required value="${p.age || ''}"></div></div>
+        <div class="row"><div><label>Sex</label><select name="sex">${opt(sex, [['m', 'Male'], ['f', 'Female']])}</select></div><div><label>Age</label><input name="age" type="number" inputmode="numeric" required value="${p.age || ''}"></div></div>
         <div class="row"><div><label>Height (cm)</label><input name="heightCm" type="number" inputmode="decimal" required value="${p.heightCm || ''}"></div><div><label>Weight (kg)</label><input name="weightKg" type="number" step="0.1" inputmode="decimal" required value="${p.weightKg || ''}"></div></div>
-        <label>Current body type</label><select name="bodyType">${opt('', p.bodyType || 'average', [['slim', 'Slim / skinny'], ['average', 'Average'], ['skinnyfat', 'Skinny-fat (thin but soft)'], ['stocky', 'Stocky / muscular with fat'], ['overweight', 'Overweight'], ['obese', 'Obese']])}</select>
+        <label>Daily activity (job + lifestyle)</label><select name="activity">${opt(p.activity || 'light', [['sedentary', 'Sedentary: desk job, little walking'], ['light', 'Light: some walking, training 2–3×/wk'], ['moderate', 'Moderate: on feet often / training 4–5×/wk'], ['active', 'Very active: physical job / training 6×/wk']])}</select>
+      </fieldset>
+      <fieldset><legend>Your body now</legend>
+        <p class="muted small">Tap the one that looks most like you, or upload a photo and the AI will judge it.</p>
+        ${bodyGrid('bodyType', window.Bodies.CURRENT, p.bodyType, sex)}
+        <div class="photo-row">
+          <div id="bodythumb">${bodyThumb ? `<img src="${bodyThumb}">` : '<div class="noimg">🧍</div>'}</div>
+          <div><b>Upload your picture</b><small class="muted">Front view, fitted clothes, good light. It stays on your phone and is only sent to your AI to estimate body type and body fat.</small>
+          <div class="row"><button type="button" class="chip" data-pick="body" data-cam="1">📷 Camera</button><button type="button" class="chip" data-pick="body" data-cam="0">🖼️ Gallery</button>${bodyThumb ? '<button type="button" class="chip" data-pick="bodyclear">✕ Remove</button>' : ''}</div></div>
+        </div>
+        ${p.aiBody ? `<p class="small aiinfo">🤖 AI read your photo as <b>${esc((window.Bodies.TYPES[p.aiBody.type] || {}).label || '—')}</b>${p.aiBody.bf ? ', about <b>' + p.aiBody.bf + '% body fat</b>' : ''}. ${esc(p.aiBody.notes || '')}</p>` : ''}
         <label>Body fat % (optional, if you know it)</label><input name="bodyFat" type="number" inputmode="decimal" value="${p.bodyFat || ''}">
-        <label>Daily activity (job + lifestyle)</label><select name="activity">${opt('', p.activity || 'light', [['sedentary', 'Sedentary: desk job, little walking'], ['light', 'Light: some walking, training 2–3×/wk'], ['moderate', 'Moderate: on feet often / training 4–5×/wk'], ['active', 'Very active: physical job / training 6×/wk']])}</select>
       </fieldset>
       <fieldset><legend>Your target</legend>
-        <div class="row"><div><label>Target weight (kg)</label><input name="targetWeightKg" type="number" step="0.1" inputmode="decimal" required value="${p.targetWeightKg || ''}"></div><div><label>Pace</label><select name="pace">${opt('', p.pace || 'normal', [['gentle', 'Gentle'], ['normal', 'Normal'], ['fast', 'Fast']])}</select></div></div>
-        <label>Target body type</label><select name="targetBody">${opt('', p.targetBody || 'athletic', [['lean', 'Lean & toned'], ['athletic', 'Athletic'], ['muscular', 'Muscular / bulky'], ['healthy', 'Just healthy & fit']])}</select>
-      </fieldset>
-      <fieldset><legend>Food</legend>
-        <div class="row"><div><label>Diet</label><select name="diet">${opt('', p.diet || 'nonveg', [['veg', 'Vegetarian'], ['egg', 'Eggetarian'], ['nonveg', 'Non-veg'], ['vegan', 'Vegan']])}</select></div><div><label>Cuisine</label><input name="cuisine" value="${esc(p.cuisine || 'Indian')}"></div></div>
-        <label>Allergies / foods you avoid</label><input name="allergies" value="${esc(p.allergies || '')}" placeholder="e.g. peanuts, lactose">
+        <div class="row"><div><label>Target weight (kg)</label><input name="targetWeightKg" type="number" step="0.1" inputmode="decimal" required value="${p.targetWeightKg || ''}"></div><div><label>Pace</label><select name="pace">${opt(p.pace || 'normal', [['gentle', 'Gentle'], ['normal', 'Normal'], ['fast', 'Fast']])}</select></div></div>
+        <label>Body you want</label>
+        ${bodyGrid('targetBody', window.Bodies.TARGET, p.targetBody, sex)}
       </fieldset>
       <fieldset><legend>Training</legend>
-        <div class="row"><div><label>Days per week</label><select name="trainDays">${opt('', p.trainDays || 4, [[2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, '6']])}</select></div><div><label>Minutes / session</label><select name="sessionMin">${opt('', p.sessionMin || 45, [[20, '20'], [30, '30'], [45, '45'], [60, '60']])}</select></div></div>
-        <label>Equipment you have</label>
-        <div class="checks">${[['kettlebell', 'Kettlebell(s)'], ['dumbbells', 'Dumbbells'], ['pullupBar', 'Pull-up bar'], ['bands', 'Resistance bands'], ['barbell', 'Barbell'], ['gym', 'Gym membership']].map(([k, l]) => `<label><input type="checkbox" name="eq_${k}" ${eq[k] ? 'checked' : ''}> ${l}</label>`).join('')}</div>
-        <div class="row"><div><label>Kettlebell weights</label><input name="kbWeights" value="${esc(eq.kbWeights || '')}" placeholder="e.g. 12, 16 kg"></div><div><label>Dumbbell weights</label><input name="dbWeights" value="${esc(eq.dbWeights || '')}" placeholder="e.g. 5–20 kg"></div></div>
+        <label>Where will you train?</label>
+        <div class="seg">${[['gym', '🏢 Gym'], ['home', '🏠 Home'], ['both', '🔁 Both']].map(([v, l]) => `<label><input type="radio" name="trainWhere" value="${v}" ${where === v ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>
+        <div id="homebox" class="${where === 'home' || where === 'both' ? '' : 'hide'}">
+          <label>Your home equipment</label>
+          <p class="muted small">Upload photos of whatever you have (kettlebells, dumbbells, bar, bands…). The AI will identify it and read the weights.</p>
+          <div class="thumbs" id="eqthumbs">${equipThumbs(p)}</div>
+          <div class="row"><button type="button" class="chip" data-pick="equip" data-cam="1">📷 Camera</button><button type="button" class="chip" data-pick="equip" data-cam="0">🖼️ Gallery</button></div>
+          ${p.aiEquip ? `<p class="small aiinfo">🤖 ${esc(p.aiEquip)}</p>` : ''}
+          <details class="manual" ${HOME_EQ.some(([k]) => eq[k]) ? 'open' : ''}><summary>Or tick it yourself</summary>
+            <div class="checks">${HOME_EQ.map(([k, l]) => `<label><input type="checkbox" name="eq_${k}" ${eq[k] ? 'checked' : ''}> ${l}</label>`).join('')}</div>
+            <div class="row"><div><label>Kettlebell weights</label><input name="kbWeights" value="${esc(eq.kbWeights || '')}" placeholder="e.g. 12, 16 kg"></div><div><label>Dumbbell weights</label><input name="dbWeights" value="${esc(eq.dbWeights || '')}" placeholder="e.g. 5–20 kg"></div></div>
+          </details>
+        </div>
+        <div class="row"><div><label>Days per week</label><select name="trainDays">${opt(p.trainDays || 4, [[2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, '6']])}</select></div><div><label>Minutes / session</label><select name="sessionMin">${opt(p.sessionMin || 45, [[20, '20'], [30, '30'], [45, '45'], [60, '60']])}</select></div></div>
         <label>Injuries or weak spots</label>
-        <div class="checks">${[['knee', 'Knees'], ['back', 'Lower back'], ['shoulder', 'Shoulders'], ['wrist', 'Wrists']].map(([k, l]) => `<label><input type="checkbox" name="inj_${k}" ${inj[k] ? 'checked' : ''}> ${l}</label>`).join('')}</div>
+        <div class="dd" id="injdd"><button type="button" class="dd-btn" data-dd="1"><span>${injuryLabel(inj)}</span><i>▾</i></button>
+          <div class="dd-list">${INJURIES.map(([k, l]) => `<label><input type="checkbox" name="inj_${k}" ${inj[k] ? 'checked' : ''}> ${l}</label>`).join('')}</div></div>
         <input name="injuryNotes" value="${esc(p.injuryNotes || '')}" placeholder="Other conditions (BP, diabetes, etc.)">
       </fieldset>
-      ${first ? `<fieldset><legend>AI (for meal photos & coach)</legend>
+      ${first ? `<fieldset><legend>AI (for photos & coach)</legend>
         <label>Provider</label><select name="provider"><option value="gemini">Google Gemini (has a free tier)</option><option value="claude">Anthropic Claude</option></select>
-        <label>API key (you can add it later)</label><input name="key" type="password" autocomplete="off" placeholder="Paste key">
+        <label>API key (needed to read your photos; you can add it later)</label><input name="key" type="password" autocomplete="off" placeholder="Paste key">
       </fieldset>` : ''}
       <button class="primary" type="submit">${first ? 'Create my plan' : 'Save'}</button>
     </form>`;
   }
 
-  function readProfile(form, old) {
+  function equipThumbs(p) {
+    const saved = (p && p.equipPhotos) || [];
+    const fresh = PH.equip.map(x => 'data:image/jpeg;base64,' + x.thumb);
+    return saved.concat(fresh).map((src, i) => `<div class="th"><img src="${src}"><button type="button" data-pick="eqdel" data-i="${i}">✕</button></div>`).join('');
+  }
+
+  // Wires up the interactive parts of the profile form (inside #view or a sheet).
+  function bindProfileForm(root, p) {
+    const form = root.querySelector('#pf');
+    form.addEventListener('click', async ev => {
+      const card = ev.target.closest('[data-body]');
+      if (card) {
+        const name = card.dataset.body;
+        form.querySelector(`input[name=${name}]`).value = card.dataset.v;
+        form.querySelectorAll(`[data-body=${name}]`).forEach(b => b.classList.toggle('sel', b === card));
+        return;
+      }
+      if (ev.target.closest('[data-dd]')) { root.querySelector('#injdd').classList.toggle('open'); return; }
+      const pk = ev.target.closest('[data-pick]');
+      if (!pk) return;
+      const kind = pk.dataset.pick;
+      if (kind === 'bodyclear') { PH.body = null; p.bodyPhoto = null; p.aiBody = null; redraw(); return; }
+      if (kind === 'eqdel') {
+        const i = +pk.dataset.i, saved = p.equipPhotos || [];
+        if (i < saved.length) saved.splice(i, 1); else PH.equip.splice(i - saved.length, 1);
+        p.equipPhotos = saved; redraw(); return;
+      }
+      if (!AI.hasNative()) return toast('Photos work in the Android app');
+      try {
+        const img = JSON.parse(await AI.call('pickImage', pk.dataset.cam === '1' ? 'camera' : 'gallery'));
+        if (kind === 'body') PH.body = img; else PH.equip.push(img);
+        redraw();
+      } catch (e) { if (e.message !== 'cancelled') toast(e.message); }
+    });
+    form.addEventListener('change', ev => {
+      const t = ev.target;
+      if (t.name === 'sex') redraw();
+      if (t.name === 'trainWhere') root.querySelector('#homebox').classList.toggle('hide', t.value === 'gym');
+      if (t.name && t.name.startsWith('inj_')) {
+        const inj = {}; INJURIES.forEach(([k]) => inj[k] = !!form.querySelector(`[name=inj_${k}]`).checked);
+        root.querySelector('#injdd .dd-btn span').textContent = injuryLabel(inj);
+      }
+    });
+    // Re-render the form keeping what's been typed so far.
+    function redraw() {
+      const draft = readProfile(form, p, true);
+      Object.assign(p, draft);
+      const first = !!form.querySelector('[name=key]');
+      const key = first ? form.querySelector('[name=key]').value : '', prov = first ? form.querySelector('[name=provider]').value : '';
+      const y = root.scrollTop || window.scrollY;
+      form.outerHTML = profileForm(p, first);
+      if (first) { root.querySelector('[name=key]').value = key; root.querySelector('[name=provider]').value = prov; }
+      bindProfileForm(root, p);
+      if (root.scrollTop !== undefined) root.scrollTop = y; window.scrollTo(0, y);
+    }
+    form.onsubmit = ev => { ev.preventDefault(); submitProfile(form, p); };
+  }
+
+  function readProfile(form, old, partial) {
     const f = new FormData(form), g = k => f.get(k);
     const p = Object.assign({}, old || {});
     p.name = (g('name') || '').trim(); p.sex = g('sex'); p.age = +g('age'); p.heightCm = +g('heightCm'); p.weightKg = +g('weightKg');
-    p.bodyType = g('bodyType'); p.bodyFat = +g('bodyFat') || null; p.activity = g('activity');
-    p.targetWeightKg = +g('targetWeightKg'); p.pace = g('pace'); p.targetBody = g('targetBody');
-    p.diet = g('diet'); p.cuisine = g('cuisine') || 'Indian'; p.allergies = g('allergies');
+    p.bodyType = g('bodyType') || ''; p.bodyFat = +g('bodyFat') || null; p.activity = g('activity');
+    p.targetWeightKg = +g('targetWeightKg'); p.pace = g('pace'); p.targetBody = g('targetBody') || '';
+    p.trainWhere = g('trainWhere') || '';
     p.trainDays = +g('trainDays'); p.sessionMin = +g('sessionMin');
-    p.equipment = { bodyweight: true }; ['kettlebell', 'dumbbells', 'pullupBar', 'bands', 'barbell', 'gym'].forEach(k => p.equipment[k] = !!g('eq_' + k));
-    p.equipment.kbWeights = g('kbWeights'); p.equipment.dbWeights = g('dbWeights');
-    p.injuries = {}; ['knee', 'back', 'shoulder', 'wrist'].forEach(k => p.injuries[k] = !!g('inj_' + k));
-    p.injuryNotes = g('injuryNotes');
-    if (!p.startWeightKg) p.startWeightKg = p.weightKg;
-    if (!p.startDate) p.startDate = today();
+    const eq = { bodyweight: true, gym: p.trainWhere === 'gym' || p.trainWhere === 'both' };
+    const home = p.trainWhere === 'home' || p.trainWhere === 'both';
+    HOME_EQ.forEach(([k]) => eq[k] = home && !!g('eq_' + k));
+    eq.kbWeights = g('kbWeights') || ''; eq.dbWeights = g('dbWeights') || '';
+    if (old && old.equipment && old.equipment.other) eq.other = old.equipment.other;
+    p.equipment = eq;
+    p.injuries = {}; INJURIES.forEach(([k]) => p.injuries[k] = !!g('inj_' + k));
+    p.injuryNotes = g('injuryNotes') || '';
+    if (!partial) {
+      if (!p.startWeightKg) p.startWeightKg = p.weightKg;
+      if (!p.startDate) p.startDate = today();
+    }
     return p;
+  }
+
+  async function submitProfile(form, draft) {
+    const first = !!form.querySelector('[name=key]');
+    const p = readProfile(form, draft);
+    if (!p.age || p.age < 13 || p.heightCm < 120 || p.weightKg < 30) return toast('Please check age, height and weight');
+    if (!p.targetWeightKg) return toast('Please enter your target weight');
+    if (!p.bodyType && !PH.body && !p.bodyPhoto) return toast('Pick your current body type or upload a photo');
+    if (!p.targetBody) return toast('Pick the body you want');
+    if (!p.trainWhere) return toast('Choose gym, home or both');
+    if (first) {
+      const f = new FormData(form);
+      DB.settings.provider = f.get('provider'); DB.settings.key = (f.get('key') || '').trim();
+    }
+    const found = [];
+    if ((PH.body || PH.equip.length) && DB.settings.key) {
+      busy(true, 'Reading your photos…');
+      try {
+        if (PH.body) {
+          const r = await AI.analyzeBody(DB.settings, p, { b64: PH.body.b64, mime: 'image/jpeg' });
+          p.aiBody = r;
+          if (r.type && !p.bodyType) p.bodyType = r.type;
+          if (r.bf && !p.bodyFat) p.bodyFat = r.bf;
+          found.push(`Body: ${(window.Bodies.TYPES[r.type] || {}).label || '?'}${r.bf ? ', ~' + r.bf + '% body fat' : ''}.`);
+        }
+        if (PH.equip.length && (p.trainWhere === 'home' || p.trainWhere === 'both')) {
+          const r = await AI.analyzeEquipment(DB.settings, PH.equip.map(x => ({ b64: x.b64, mime: 'image/jpeg' })));
+          HOME_EQ.forEach(([k]) => { if (r[k] === true) p.equipment[k] = true; });
+          if (r.kb_weights && !p.equipment.kbWeights) p.equipment.kbWeights = r.kb_weights;
+          if (r.db_weights && !p.equipment.dbWeights) p.equipment.dbWeights = r.db_weights;
+          if (r.other && r.other.length) p.equipment.other = r.other;
+          p.aiEquip = r.summary || 'Equipment identified from your photos.';
+          found.push('Equipment: ' + p.aiEquip);
+        }
+      } catch (e) { toast('Photo check failed: ' + e.message); }
+      busy(false);
+    } else if (PH.body || PH.equip.length) {
+      found.push('Your photos are saved. Add an AI key in Me → AI settings, then open Edit profile and tap Save to have them read.');
+    }
+    if (PH.body) p.bodyPhoto = 'data:image/jpeg;base64,' + PH.body.thumb;
+    p.equipPhotos = (p.equipPhotos || []).concat(PH.equip.map(x => 'data:image/jpeg;base64,' + x.thumb)).slice(-8);
+    if (!p.bodyType) p.bodyType = 'average';
+    PH = { body: null, equip: [] };
+    DB.profile = p;
+    if (first) {
+      const d = DB.days[today()] = DB.days[today()] || { meals: [], water: 0 };
+      d.weight = p.weightKg;
+      save(); $('#nav').style.display = ''; showPlanIntro(found);
+    } else {
+      recomputeToday(); const d = DB.days[today()]; if (d && d.workout && !d.workout.completed && d.workout.source === 'plan') planWorkout(today());
+      save(); closeSheet(); render(); toast(found.length ? found.join(' ') : 'Profile saved, plan updated');
+    }
   }
 
   function onboarding() {
     $('#nav').style.display = 'none';
-    app().innerHTML = profileForm(null, true);
-    $('#pf').onsubmit = ev => {
-      ev.preventDefault();
-      const p = readProfile(ev.target);
-      if (p.age < 13 || p.heightCm < 120 || p.weightKg < 30) return toast('Please check age, height and weight');
-      const f = new FormData(ev.target);
-      DB.settings.provider = f.get('provider'); DB.settings.key = (f.get('key') || '').trim();
-      DB.profile = p;
-      const d = DB.days[today()] = DB.days[today()] || { meals: [], water: 0 };
-      d.weight = p.weightKg;
-      save(); $('#nav').style.display = ''; showPlanIntro();
-    };
+    const draft = {};
+    app().innerHTML = profileForm(draft, true);
+    bindProfileForm(app(), draft);
   }
 
-  function showPlanIntro() {
+  function showPlanIntro(found) {
     const bt = E.baseTargets(DB.profile), wk = E.weeksToGoal(DB.profile);
     TAB = 'today'; render();
-    sheet(`<h3>Your plan is ready 🎉</h3><div class="kv"><span>Goal</span><b>${bt.goal === 'lose' ? 'Fat loss' : bt.goal === 'gain' ? 'Lean muscle gain' : 'Recomposition'}</b><span>Calories</span><b>${fmt(bt.kcal)} kcal/day</b><span>Protein</span><b>${bt.protein} g</b><span>Carbs / Fat</span><b>${bt.carbs} / ${bt.fat} g</b><span>Fibre</span><b>${bt.fiber} g</b><span>Water</span><b>${(bt.water / 1000).toFixed(1)} L</b><span>Steps</span><b>${fmt(bt.steps)}/day</b><span>Training</span><b>${DB.profile.trainDays}×/week, ${E.splitFor(DB.profile.trainDays).join(' / ')}</b><span>Time to goal</span><b>${wk ? '~' + wk + ' weeks' : 'Maintain & recomp'}</b></div><p class="muted small">Log every meal (photo is easiest), drink water, carry your phone for steps. Each morning the app adjusts targets from yesterday.</p><button class="primary" data-act="closeSheet">Let's go</button>`);
+    sheet(`<h3>Your plan is ready 🎉</h3>${(found || []).length ? `<p class="small aiinfo">🤖 ${found.map(esc).join('<br>')}</p>` : ''}<div class="kv"><span>Goal</span><b>${bt.goal === 'lose' ? 'Fat loss' : bt.goal === 'gain' ? 'Lean muscle gain' : 'Recomposition'} → ${esc((window.Bodies.TYPES[DB.profile.targetBody] || {}).label || '')}</b><span>Calories</span><b>${fmt(bt.kcal)} kcal/day</b><span>Protein</span><b>${bt.protein} g</b><span>Carbs / Fat</span><b>${bt.carbs} / ${bt.fat} g</b><span>Fibre</span><b>${bt.fiber} g</b><span>Water</span><b>${(bt.water / 1000).toFixed(1)} L</b><span>Steps</span><b>${fmt(bt.steps)}/day</b><span>Training</span><b>${DB.profile.trainDays}×/week ${({ gym: 'at the gym', home: 'at home', both: 'at gym & home' })[DB.profile.trainWhere] || ''}, ${E.splitFor(DB.profile.trainDays).join(' / ')}</b><span>Time to goal</span><b>${wk ? '~' + wk + ' weeks' : 'Maintain & recomp'}</b></div><p class="muted small">Next: open the Food tab once to set your diet preferences. Then log every meal (a photo is easiest), drink water and carry your phone for steps. Each morning the app adjusts targets from yesterday.</p><button class="primary" data-act="closeSheet">Let's go</button>`);
   }
 
   function editProfile() {
-    sheet(profileForm(DB.profile, false), s => {
-      s.querySelector('#pf').onsubmit = ev => {
-        ev.preventDefault(); DB.profile = readProfile(ev.target, DB.profile);
-        recomputeToday(); const d = DB.days[today()]; if (d && d.workout && !d.workout.completed && d.workout.source === 'plan') planWorkout(today());
-        save(); closeSheet(); render(); toast('Profile saved, plan updated');
+    PH = { body: null, equip: [] };
+    const draft = JSON.parse(JSON.stringify(DB.profile));
+    sheet(profileForm(draft, false), s => bindProfileForm(s.querySelector('.sheet-body'), draft));
+  }
+
+  function foodPrefs() {
+    const p = DB.profile;
+    const opt = (val, list) => list.map(([v, l]) => `<option value="${v}" ${String(val) === String(v) ? 'selected' : ''}>${l}</option>`).join('');
+    sheet(`<h3>Food preferences</h3><p class="muted small">Used to read your meal photos correctly and for coach suggestions.</p>
+      <label>Diet</label><select id="fdiet">${opt(p.diet || 'nonveg', [['veg', 'Vegetarian'], ['egg', 'Eggetarian'], ['nonveg', 'Non-veg'], ['vegan', 'Vegan'], ['jain', 'Jain']])}</select>
+      <label>Cuisine you mostly eat</label><input id="fcui" value="${esc(p.cuisine || 'Indian')}" placeholder="e.g. North Indian, South Indian, Bengali">
+      <label>Allergies / foods you avoid</label><input id="fall" value="${esc(p.allergies || '')}" placeholder="e.g. peanuts, lactose">
+      <label>Meals per day</label><select id="fmeals">${opt(p.mealsPerDay || 4, [[3, '3'], [4, '4 (incl. a snack)'], [5, '5'], [6, '6']])}</select>
+      <button class="primary" id="fsave">Save</button>`, s => {
+      s.querySelector('#fsave').onclick = () => {
+        p.diet = s.querySelector('#fdiet').value; p.cuisine = s.querySelector('#fcui').value || 'Indian';
+        p.allergies = s.querySelector('#fall').value; p.mealsPerDay = +s.querySelector('#fmeals').value; p.foodSet = true;
+        save(); closeSheet(); render(); toast('Food preferences saved');
       };
     });
   }
-
   function aiSettings() {
     const st = DB.settings;
     sheet(`<h3>AI settings</h3><p class="muted small">Your key is stored only on this phone and sent only to the provider you choose.</p><label>Provider</label><select id="ap"><option value="gemini" ${st.provider !== 'claude' ? 'selected' : ''}>Google Gemini</option><option value="claude" ${st.provider === 'claude' ? 'selected' : ''}>Anthropic Claude</option></select><label>API key</label><input id="ak" type="password" autocomplete="off" value="${esc(st.key)}"><label>Model (leave blank for default)</label><input id="am" value="${esc(st.model || '')}" placeholder="gemini-flash-latest / claude-sonnet-5-5"><small class="muted">Gemini key: aistudio.google.com → Get API key. Claude key: console.anthropic.com → API keys.</small><button class="primary" id="as">Save</button><button class="ghost" id="at">Test connection</button>`, s => {
@@ -639,6 +791,7 @@
     },
     ask: () => askCoach(),
     editProfile: () => editProfile(),
+    foodPrefs: () => foodPrefs(),
     aiSettings: () => aiSettings(),
     backup: () => backup(),
     restore: () => restore(),
