@@ -118,9 +118,27 @@
     return !!(w && w.completed && w.type !== 'rest') || (t && stepsForDay(k) >= t.steps * 0.9);
   }
 
+
+  // ---------------- line icons ----------------
+  const ICON = {
+    home: '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',
+    food: '<path d="M7 3v8M4.5 3v5a2.5 2.5 0 0 0 5 0V3M7 11v10M17 21V3c-2.5 1.5-3.5 4-3.5 7.5V13h3.5"/>',
+    train: '<path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11"/>',
+    walk: '<path d="M8 3c1.7 0 2.5 1.8 2.5 4S9.6 12 8 12 5.5 9.2 5.5 7 6.3 3 8 3zM6 14.5h4v2a2 2 0 0 1-4 0zM16 7c1.7 0 2.5 1.8 2.5 4s-.9 5-2.5 5-2.5-2.8-2.5-5S14.3 7 16 7zM14 18.5h4v.5a2 2 0 0 1-4 0z"/>',
+    user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>',
+    flame: '<path d="M12 3c1 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-2.5 1.2-4 2.5-5 .2 1.8 1 2.8 2.2 3.2C11 9 11 6 12 3z"/>',
+    bolt: '<path d="M13 2 4.5 13.5H11L10 22l8.5-11.5H12z"/>',
+    drop: '<path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/>',
+    leaf: '<path d="M5 20c0-8 5-15 15-15 0 10-6 15-14 15M5 20l8-8"/>',
+    check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>'
+  };
+  const ic = (n, cls) => `<svg class="ic ${cls || ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICON[n]}</svg>`;
+  window.__ic = ic;
+
   // ---------------- AWARDS: pillars, streaks, super streak, freezes, XP & levels ----------------
-  const PILLARS = [['train', '🏋️', 'Workout'], ['eat', '🥗', 'Diet'], ['move', '👟', 'Steps'], ['water', '💧', 'Water']];
-  const TIERS = [[3, 'Bronze', '🥉', '#cd7f32'], [7, 'Silver', '🥈', '#c0c7cf'], [14, 'Gold', '🥇', '#ffc83d'], [30, 'Platinum', '💠', '#7fe3ff'], [60, 'Diamond', '💎', '#b28cff'], [100, 'Legend', '👑', '#ff6b2c']];
+  const PILLARS = [['train', 'train', 'Workout'], ['eat', 'leaf', 'Diet'], ['move', 'walk', 'Steps'], ['water', 'drop', 'Water']];
+  const TIERS = [[3, 'Bronze', '🥉', '#c58b5c'], [7, 'Silver', '🥈', '#c9ced6'], [14, 'Gold', '🥇', '#e3c27a'], [30, 'Platinum', '💠', '#b9d6de'], [60, 'Diamond', '💎', '#bcb5f2'], [100, 'Legend', '👑', '#e3a077']];
   const LEVELS = [[0, 'Beginner'], [150, 'Rookie'], [400, 'Regular'], [800, 'Committed'], [1400, 'Athlete'], [2200, 'Warrior'], [3300, 'Beast'], [4700, 'Elite'], [6500, 'Champion'], [9000, 'Legend']];
   function tierOf(n) { let t = null; TIERS.forEach(x => { if (n >= x[0]) t = x; }); return t; }
   function nextTier(n) { return TIERS.find(x => n < x[0]) || null; }
@@ -184,7 +202,7 @@
 
   function superChip() {
     const a = awards(), tr = tierOf(a.sup);
-    return `<button class="streak super ${a.sup ? '' : 'off'}" data-act="awardsSheet" style="${tr ? `border-color:${tr[3]}` : ''}">⚡<b style="${tr ? `color:${tr[3]}` : ''}">${a.sup}</b>${a.freezes ? `<i>🧊${a.freezes}</i>` : ''}</button>`;
+    return `<button class="streak super ${a.sup ? '' : 'off'}" data-act="awardsSheet" style="${tr ? `border-color:${tr[3]}` : ''}">${__ic('bolt', 'fillic')}<b style="${tr ? `color:${tr[3]}` : ''}">${a.sup}</b>${a.freezes ? `<i>🧊${a.freezes}</i>` : ''}</button>`;
   }
 
   function goalsCard(k) {
@@ -192,7 +210,7 @@
     const label = { train: x => x.workout ? (x.workout.completed ? 'Done' : x.workout.type === 'rest' ? 'Rest day' : p.train ? 'Walk done' : x.workout.type === 'cardio' ? 'Walk to do' : 'To do') : '—', eat: x => `${fmt(x.kcal[0])}/${fmt(x.kcal[1])} · P ${Math.round(x.protein[0])}/${x.protein[1]}g`, move: x => `${fmt(x.steps[0])}/${fmt(x.steps[1])}`, water: x => `${(x.water[0] / 1000).toFixed(1)}/${(x.water[1] / 1000).toFixed(1)} L` };
     const go = { train: 'train', eat: 'food', move: 'walk', water: 'today' };
     return `<div class="card goals ${p.all ? 'perfect' : ''}"><div class="sec-h">${p.all ? '⚡ PERFECT DAY' : (isToday ? "TODAY'S GOALS" : 'GOALS')} <span>${p.count}/4</span></div>
-      <div class="pillars">${PILLARS.map(([key, ic, l]) => `<div class="pl ${p[key] ? 'ok' : ''}" data-act="tab" data-tab="${go[key]}"><div class="pl-ic">${p[key] ? '✓' : ic}</div><b>${l}</b><small>${p.detail.kcal ? label[key](p.detail) : '—'}</small><em>🔥 ${a.run[key]}</em></div>`).join('')}</div>
+      <div class="pillars">${PILLARS.map(([key, ic, l]) => `<div class="pl ${p[key] ? 'ok' : ''}" data-act="tab" data-tab="${go[key]}"><div class="pl-ic">${p[key] ? __ic('check') : __ic(ic)}</div><b>${l}</b><small>${p.detail.kcal ? label[key](p.detail) : '—'}</small><em>${__ic('flame')}${a.run[key]}</em></div>`).join('')}</div>
       ${p.all ? `<p class="small pmsg">All 4 goals done, so your super streak is now <b>${a.sup} day${a.sup === 1 ? '' : 's'}</b>.</p>` : isToday ? `<p class="small muted pmsg">Hit all 4 for a <b>Perfect Day</b> ⚡ and grow your super streak${a.sup ? ` (now ${a.sup})` : ''}.</p>` : ''}</div>`;
   }
 
@@ -200,7 +218,7 @@
     const a = awards(), tr = tierOf(a.supBest), nt = nextTier(a.sup);
     const lvlPct = a.lvlTo ? (a.xp - a.lvlFrom) / (a.lvlTo - a.lvlFrom) * 100 : 100;
     return `<div class="card awards" data-act="awardsSheet"><div class="sec-h">AWARDS <span>See all ›</span></div>
-      <div class="lvl"><div class="lvl-n">${a.lvl + 1}</div><div class="lvl-r"><b>Level ${a.lvl + 1} · ${a.lvlName}</b><div class="track"><div class="fill" style="width:${lvlPct}%;background:linear-gradient(90deg,var(--act),#ffc83d)"></div></div><small>${fmt(a.xp)} XP${a.lvlTo ? ` · ${fmt(a.lvlTo - a.xp)} to ${a.nextName}` : ' · max level'}</small></div></div>
+      <div class="lvl"><div class="lvl-n">${a.lvl + 1}</div><div class="lvl-r"><b>Level ${a.lvl + 1} · ${a.lvlName}</b><div class="track"><div class="fill" style="width:${lvlPct}%;background:linear-gradient(90deg,var(--act),var(--gold))"></div></div><small>${fmt(a.xp)} XP${a.lvlTo ? ` · ${fmt(a.lvlTo - a.xp)} to ${a.nextName}` : ' · max level'}</small></div></div>
       <div class="aw-row"><div><span>⚡</span><b>${a.sup}</b><small>Super streak</small></div><div><span>${tr ? tr[2] : '🏅'}</span><b>${a.supBest}</b><small>Best${tr ? ' · ' + tr[1] : ''}</small></div><div><span>🧊</span><b>${a.freezes}</b><small>Freezes</small></div><div><span>🌟</span><b>${a.perfect}</b><small>Perfect days</small></div></div>
       ${nt ? `<small class="muted">${nt[0] - a.sup} more perfect day${nt[0] - a.sup === 1 ? '' : 's'} for ${nt[2]} ${nt[1]}</small>` : ''}</div>`;
   }
@@ -211,7 +229,7 @@
     sheet(`<div class="aws"><div class="aws-hero"><div class="bolt">⚡</div><b>${a.sup}</b><small>day super streak</small>${nt ? `<div class="track"><div class="fill" style="width:${a.sup / nt[0] * 100}%;background:${nt[3]}"></div></div><small>${nt[0] - a.sup} to ${nt[2]} ${nt[1]}</small>` : '<small>👑 Legend status</small>'}</div>
       <div class="sec-h">STREAK TIERS</div><div class="tiers">${TIERS.map(x => `<div class="tier ${a.supBest >= x[0] ? 'ok' : ''}" style="--tc:${x[3]}"><span>${x[2]}</span><b>${x[1]}</b><small>${x[0]} days</small></div>`).join('')}</div>
       <div class="sec-h">LAST 4 WEEKS</div><div class="pgrid">${last28.map(d => `<i class="${d.state}" title="${d.k}">${d.state === 'frozen' ? '🧊' : d.state === 'perfect' ? '⚡' : ''}</i>`).join('')}</div>
-      <div class="sec-h">GOAL STREAKS <span>current · best</span></div><div class="gstreaks">${PILLARS.map(([k, ic, l]) => `<div><span>${ic}</span><b>${a.run[k]}</b><small>${l} · best ${a.best[k]}</small></div>`).join('')}</div>
+      <div class="sec-h">GOAL STREAKS <span>current · best</span></div><div class="gstreaks">${PILLARS.map(([k, icn, l]) => `<div><span>${__ic(icn)}</span><b>${a.run[k]}</b><small>${l} · best ${a.best[k]}</small></div>`).join('')}</div>
       <div class="aw-row"><div><span>🏆</span><b>${a.perfectWeeks}</b><small>Perfect weeks</small></div><div><span>🧊</span><b>${a.freezes}/2</b><small>Streak freezes</small></div><div><span>⭐</span><b>${fmt(a.xp)}</b><small>Total XP</small></div></div>
       <div class="sec-h">BADGES <span>${bs.filter(b => b[2]).length}/${bs.length}</span></div><div class="badges">${bs.map(([i, l, ok]) => `<div class="bd ${ok ? 'ok' : ''}"><span>${i}</span><small>${l}</small></div>`).join('')}</div>
       <div class="howto"><b>How it works</b><small>⚡ <b>Perfect Day</b>: workout (or planned rest) + diet on target (±10% calories, 90% protein) + step goal + water goal.</small><small>🔥 Each goal has its own streak too, so you can keep your steps streak even on a bad food day.</small><small>🧊 Every 7 perfect days in a row earns a <b>streak freeze</b> (max 2). It saves your super streak automatically on a missed day.</small><small>⭐ XP: +10 per goal, +20 for a perfect day. A longer super streak multiplies it: 7+ days ×1.2, 14+ ×1.5, 30+ ×2.</small></div>
@@ -224,7 +242,7 @@
     const p = pillars(k); if (!p.all) return;
     DB.state.celebrated[k] = true; save();
     const a = awards(), tr = tierOf(a.sup), newTier = tr && tr[0] === a.sup;
-    sheet(`<div class="celebrate"><div class="confetti">${Array.from({ length: 40 }, (_, i) => `<i style="left:${(i * 37) % 100}%;animation-delay:${(i % 10) * 0.12}s;background:${['#ff6b2c', '#b6f24a', '#5bc0ff', '#ffc83d', '#ff8fab'][i % 5]}"></i>`).join('')}</div>
+    sheet(`<div class="celebrate"><div class="confetti">${Array.from({ length: 40 }, (_, i) => `<i style="left:${(i * 37) % 100}%;animation-delay:${(i % 10) * 0.12}s;background:${['var(--acc)', 'var(--act)', 'var(--gold)', 'var(--p)', 'var(--f)'][i % 5]}"></i>`).join('')}</div>
       <div class="cbig">${newTier ? tr[2] : '⚡'}</div><small>${newTier ? tr[1].toUpperCase() + ' STREAK UNLOCKED' : 'PERFECT DAY'}</small><h2>${a.sup} day super streak!</h2>
       <p class="muted">Workout ✓ Diet ✓ Steps ✓ Water ✓<br>+${Math.round(60 * (a.sup >= 30 ? 2 : a.sup >= 14 ? 1.5 : a.sup >= 7 ? 1.2 : 1))} XP${a.sup % 7 === 0 && a.freezes ? ' · 🧊 streak freeze earned' : ''}</p>
       <button class="primary" data-act="closeSheet">Keep it going 💪</button></div>`);
@@ -242,7 +260,7 @@
       if (d && d.targets && !fut) { const e = E.dayTotals(d); pct = perfectDay ? 1 : dayScore(d, e, stepsForDay(k)) / 100; }
       const r = 15, c = 2 * Math.PI * r;
       h += `<button class="wday ${k === VIEW ? 'sel' : ''} ${fut ? 'fut' : ''}" data-act="pick" data-k="${k}" ${fut ? 'disabled' : ''}><small>${WD[i]}</small>
-        <svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="${r}" stroke="var(--line)" stroke-width="3" fill="none"/>${pct ? `<circle cx="18" cy="18" r="${r}" stroke="${perfectDay ? '#ffc83d' : 'var(--acc)'}" stroke-width="3" fill="none" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - Math.min(1, pct))}" transform="rotate(-90 18 18)"/>` : ''}<text x="18" y="22.5" text-anchor="middle">${+k.slice(8)}</text></svg>${perfectDay ? '<i class="bolt">⚡</i>' : isActive(k) ? '<i class="dot"></i>' : ''}</button>`;
+        <svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="${r}" stroke="var(--line)" stroke-width="3" fill="none"/>${pct ? `<circle cx="18" cy="18" r="${r}" stroke="${perfectDay ? 'var(--gold)' : 'var(--acc)'}" stroke-width="3" fill="none" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - Math.min(1, pct))}" transform="rotate(-90 18 18)"/>` : ''}<text x="18" y="22.5" text-anchor="middle">${+k.slice(8)}</text></svg>${perfectDay ? '<i class="bolt">⚡</i>' : isActive(k) ? '<i class="dot"></i>' : ''}</button>`;
     }
     return h + '</div></div>';
   }
@@ -278,9 +296,9 @@
   }
   function muscleMap(heat, size) {
     // heat: {muscle: 0..1}
-    const col = m => { const v = heat[m] || 0; return v ? `fill="var(--act)" fill-opacity="${(0.35 + v * 0.65).toFixed(2)}"` : 'fill="#2c3632"'; };
+    const col = m => { const v = heat[m] || 0; return v ? `fill="var(--act)" fill-opacity="${(0.35 + v * 0.65).toFixed(2)}"` : 'fill="var(--muscle-off)"'; };
     const pair = (m, x1, x2, y, rx, ry) => `<ellipse cx="${x1}" cy="${y}" rx="${rx}" ry="${ry}" ${col(m)}/><ellipse cx="${x2}" cy="${y}" rx="${rx}" ry="${ry}" ${col(m)}/>`;
-    const base = `<circle cx="40" cy="13" r="8" fill="#2c3632"/><rect x="36" y="20" width="8" height="6" fill="#2c3632"/><rect x="31" y="74" width="18" height="9" rx="3" fill="#2c3632"/><circle cx="15.5" cy="78" r="2.8" fill="#2c3632"/><circle cx="64.5" cy="78" r="2.8" fill="#2c3632"/><ellipse cx="34" cy="150" rx="4.5" ry="2.2" fill="#2c3632"/><ellipse cx="46" cy="150" rx="4.5" ry="2.2" fill="#2c3632"/>`;
+    const base = `<circle cx="40" cy="13" r="8" fill="var(--muscle-off)"/><rect x="36" y="20" width="8" height="6" fill="var(--muscle-off)"/><rect x="31" y="74" width="18" height="9" rx="3" fill="var(--muscle-off)"/><circle cx="15.5" cy="78" r="2.8" fill="var(--muscle-off)"/><circle cx="64.5" cy="78" r="2.8" fill="var(--muscle-off)"/><ellipse cx="34" cy="150" rx="4.5" ry="2.2" fill="var(--muscle-off)"/><ellipse cx="46" cy="150" rx="4.5" ry="2.2" fill="var(--muscle-off)"/>`;
     const front = base + pair('shoulders', 25, 55, 33, 6, 5) + pair('chest', 34, 46, 40, 6.5, 5.5) + pair('biceps', 21, 59, 48, 3.6, 7.5) + pair('forearms', 18, 62, 66, 3.2, 8.5) +
       `<rect x="34" y="47" width="12" height="27" rx="4" ${col('abs')}/>` + pair('obliques', 30.5, 49.5, 59, 2.8, 10) + pair('quads', 34, 46, 99, 5.8, 16) + pair('calves', 34, 46, 133, 3.8, 12);
     const back = base + `<path d="M33,27 L47,27 L44,37 L36,37 Z" ${col('traps')}/>` + pair('shoulders', 25, 55, 33, 6, 5) + pair('back', 33, 47, 47, 7, 11) + pair('triceps', 21, 59, 48, 3.6, 7.5) + pair('forearms', 18, 62, 66, 3.2, 8.5) +
@@ -699,13 +717,13 @@
     refreshSteps();
     const d = ensureDay(VIEW), p = DB.profile, steps = stepsForDay(VIEW), t = d.targets.steps;
     const info = E.stepsInfo(steps, p);
-    let h = `<header class="pg"><h1>Walk</h1><div class="streak ${awards().run.move ? '' : 'off'}">👟🔥<b>${awards().run.move}</b></div></header>`;
+    let h = `<header class="pg"><h1>Walk</h1><div class="streak ${awards().run.move ? '' : 'off'}">${__ic('flame')}<b>${awards().run.move}</b></div></header>`;
     if (VIEW !== today()) h += dayNav();
     if (AI.hasNative() && !STEPS.available) h += `<div class="card warn">This phone has no step-counter sensor. Add steps manually below.</div>`;
     else if (AI.hasNative() && !STEPS.granted) h += `<div class="card warn" data-act="stepPerm">👟 Allow <b>Physical activity</b> permission so I can count your steps. <u>Allow</u></div>`;
     // Gauge
     const f = Math.min(1, steps / t), R = 120, C = Math.PI * R;
-    h += `<div class="card gauge"><svg viewBox="0 0 280 160"><path d="M20,150 A120,120 0 0 1 260,150" stroke="var(--line)" stroke-width="18" fill="none" stroke-linecap="round"/><path d="M20,150 A120,120 0 0 1 260,150" stroke="url(#gg)" stroke-width="18" fill="none" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - f)}"/><defs><linearGradient id="gg"><stop offset="0" stop-color="#ffb347"/><stop offset="1" stop-color="var(--act)"/></linearGradient></defs></svg>
+    h += `<div class="card gauge"><svg viewBox="0 0 280 160"><path d="M20,150 A120,120 0 0 1 260,150" stroke="var(--line)" stroke-width="18" fill="none" stroke-linecap="round"/><path d="M20,150 A120,120 0 0 1 260,150" stroke="url(#gg)" stroke-width="18" fill="none" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - f)}"/><defs><linearGradient id="gg"><stop offset="0" stop-color="var(--act2)"/><stop offset="1" stop-color="var(--act)"/></linearGradient></defs></svg>
       <div class="g-in"><small>STEPS ${VIEW === today() ? 'TODAY' : ''}</small><b>${fmt(steps)}</b><span>Goal ${fmt(t)} · ${Math.round(f * 100)}%</span></div>
       <div class="gstats"><div><b>${info.km}</b><small>KM</small></div><div><b>${Math.round(steps / 100)}</b><small>ACTIVE MIN</small></div><div><b>${info.kcal}</b><small>KCAL</small></div><div><b>${fmt(Math.max(0, t - steps))}</b><small>TO GO</small></div></div></div>`;
     // This week (Strava weekly summary)
@@ -715,13 +733,13 @@
     const mx = Math.max(...bars.map(b => Math.max(b.v, b.t)), 1), W = 320, H = 110, bw = W / 7;
     const gy = H - t / mx * H;
     h += `<div class="card"><div class="sec-h">THIS WEEK</div><div class="wk-big"><div><b>${E.stepsInfo(wkSteps, p).km.toFixed(1)}</b><small>km</small></div><div><b>${fmt(wkSteps)}</b><small>steps</small></div><div class="${wkSteps >= lastWk ? 'up' : 'down'}"><b>${lastWk ? (wkSteps >= lastWk ? '▲' : '▼') + Math.abs(Math.round((wkSteps - lastWk) / lastWk * 100)) + '%' : '—'}</b><small>vs last week</small></div></div>
-      <svg class="chart" viewBox="0 -4 ${W} ${H + 22}">${bars.map((b, i) => { const bh = b.v / mx * H; return `<rect x="${i * bw + 8}" y="${H - bh}" width="${bw - 16}" height="${Math.max(bh, 2)}" rx="5" fill="${b.fut ? 'var(--line)' : b.v >= b.t ? 'var(--act)' : '#5a4a3f'}"/><text x="${i * bw + bw / 2}" y="${H + 16}" text-anchor="middle" ${b.k === VIEW ? 'fill="var(--txt)"' : ''}>${WD[i]}</text>`; }).join('')}<line x1="0" x2="${W}" y1="${gy}" y2="${gy}" stroke="var(--mut)" stroke-dasharray="4 4"/></svg></div>`;
+      <svg class="chart" viewBox="0 -4 ${W} ${H + 22}">${bars.map((b, i) => { const bh = b.v / mx * H; return `<rect x="${i * bw + 8}" y="${H - bh}" width="${bw - 16}" height="${Math.max(bh, 2)}" rx="5" fill="${b.fut ? 'var(--line)' : b.v >= b.t ? 'var(--act)' : 'var(--bar-dim)'}"/><text x="${i * bw + bw / 2}" y="${H + 16}" text-anchor="middle" ${b.k === VIEW ? 'fill="var(--txt)"' : ''}>${WD[i]}</text>`; }).join('')}<line x1="0" x2="${W}" y1="${gy}" y2="${gy}" stroke="var(--mut)" stroke-dasharray="4 4"/></svg></div>`;
     // Training log calendar (5 weeks)
     const cs = E.addDays(ws, -28); let cal = '';
     for (let i = 0; i < 35; i++) {
       const k = E.addDays(cs, i), fut = k > today(), v = fut ? 0 : stepsForDay(k), tt = (DB.days[k] && DB.days[k].targets && DB.days[k].targets.steps) || t;
       const sz = fut || !v ? 6 : Math.round(8 + Math.min(1.4, v / tt) * 14);
-      cal += `<div class="cd" data-act="pick" data-k="${k}" ${fut ? 'style="opacity:.25"' : ''}><i style="width:${sz}px;height:${sz}px;background:${!v ? 'var(--line)' : v >= tt ? 'var(--act)' : '#6b5546'}"></i><small>${+k.slice(8)}</small></div>`;
+      cal += `<div class="cd" data-act="pick" data-k="${k}" ${fut ? 'style="opacity:.25"' : ''}><i style="width:${sz}px;height:${sz}px;background:${!v ? 'var(--line)' : v >= tt ? 'var(--act)' : 'var(--bar-dim)'}"></i><small>${+k.slice(8)}</small></div>`;
     }
     let hits = 0, best = 0, sum = 0; for (let i = 0; i < 28; i++) { const k = E.addDays(today(), -i), v = stepsForDay(k), tt = (DB.days[k] && DB.days[k].targets && DB.days[k].targets.steps) || t; sum += v; if (v >= tt) hits++; best = Math.max(best, v); }
     h += `<div class="card"><div class="sec-h">TRAINING LOG · 5 WEEKS</div><div class="calhd">${WD.map(x => `<small>${x}</small>`).join('')}</div><div class="cal">${cal}</div>
@@ -774,7 +792,7 @@
     // Plan numbers
     h += `<div class="card"><div class="sec-h">YOUR PLAN</div><div class="kv"><span>Maintenance (TDEE)</span><b>${fmt(bt.tdee)} kcal</b><span>${bt.delta < 0 ? 'Deficit' : 'Surplus'}${p.calibration ? ' (incl. trend fix)' : ''}</span><b>${bt.delta > 0 ? '+' : ''}${fmt(bt.delta)} kcal</b><span>Base calories</span><b>${fmt(bt.kcal)} kcal</b><span>Protein · Carbs · Fat</span><b>${bt.protein} · ${bt.carbs} · ${bt.fat} g</b><span>Fibre · Water</span><b>${bt.fiber} g · ${(bt.water / 1000).toFixed(1)} L</b><span>Steps</span><b>${fmt(bt.steps)}</b><span>Expected change</span><b>${bt.ratePerWeek ? (bt.goal === 'lose' ? '−' : '+') + bt.ratePerWeek + ' kg/wk' : '—'}</b></div></div>`;
     // Settings list
-    h += `<div class="list">${[['editProfile', '👤', 'Profile & goals'], ['foodPrefs', '🍽️', 'Food preferences'], ['aiSettings', '🔑', 'AI settings'], ['backup', '💾', 'Export backup'], ['restore', '📂', 'Import backup']].map(([a, i, l]) => `<button data-act="${a}"><span>${i}</span>${l}<i>›</i></button>`).join('')}<button data-act="reset" class="red"><span>🗑️</span>Reset everything<i>›</i></button></div>
+    h += `<div class="list">${[['editProfile', '👤', 'Profile & goals'], ['foodPrefs', '🍽️', 'Food preferences'], ['themeSheet', '🎨', 'Appearance'], ['aiSettings', '🔑', 'AI settings'], ['backup', '💾', 'Export backup'], ['restore', '📂', 'Import backup']].map(([a, i, l]) => `<button data-act="${a}"><span>${i}</span>${l}<i>›</i></button>`).join('')}<button data-act="reset" class="red"><span>🗑️</span>Reset everything<i>›</i></button></div>
       <p class="foot">GymCoach · your data stays on this phone. Not medical advice: check with a doctor before big changes, especially with health conditions.</p>`;
     return h;
   }
@@ -1152,6 +1170,20 @@
       <button data-act="stepsAdd"><span>👟</span><b>Add steps</b><small>Treadmill / manual</small></button></div>`);
   }
 
+  // ---------------- theme ----------------
+  const THEMES = [['gold', 'Obsidian Gold', '#0b0b0c', '#d9b77e', '#e3a077'], ['violet', 'Midnight Violet', '#0b0a10', '#b3a4ff', '#f0a6c9'], ['mint', 'Arctic Mint', '#080b0c', '#7fe0c4', '#5fb6f2'], ['energy', 'Energy (original)', '#0d1110', '#b6f24a', '#ff6b2c']];
+  function applyTheme() {
+    const t = (DB.settings && DB.settings.theme) || 'gold';
+    document.documentElement.setAttribute('data-theme', t);
+    const m = document.querySelector('meta[name=theme-color]'); const th = THEMES.find(x => x[0] === t); if (m && th) m.content = th[2];
+  }
+  function themeSheet() {
+    const cur = DB.settings.theme || 'gold';
+    sheet(`<h3>Appearance</h3><div class="themes">${THEMES.map(([k, l, bg, a, b]) => `<button class="theme ${k === cur ? 'sel' : ''}" data-th="${k}"><span class="sw" style="background:${bg}"><i style="background:${a}"></i><i style="background:${b}"></i></span><b>${l}</b></button>`).join('')}</div><button class="primary" data-act="closeSheet">Done</button>`, s => {
+      s.querySelectorAll('[data-th]').forEach(b => b.onclick = () => { DB.settings.theme = b.dataset.th; save(); applyTheme(); s.querySelectorAll('[data-th]').forEach(x => x.classList.toggle('sel', x === b)); render(); });
+    });
+  }
+
   // ---------------- render & events ----------------
   function render() {
     if (!DB.profile) return onboarding();
@@ -1174,6 +1206,7 @@
     summary: () => showSummary(ensureDay(VIEW).workout),
     addFood: el => addFoodSheet(el.dataset.m),
     fab: () => fabSheet(),
+    themeSheet: () => themeSheet(),
     awardsSheet: () => awardsSheet(),
     equipPick: el => equipSheet(el.dataset.m),
     swapEx: el => { syncSetInputs(); const w = ensureDay(VIEW).workout, i = +el.dataset.e; const n = E.swapExercise(DB.profile, w, i); if (!n) return toast('No other option for this move with this equipment'); w.exercises[i] = n; save(); render(); toast('Swapped to ' + n.name); },
@@ -1240,6 +1273,7 @@
   };
 
   load();
+  applyTheme();
   refreshSteps();
   if (DB.profile) { ensureDay(today()); }
   render();
