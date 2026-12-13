@@ -266,3 +266,40 @@ body{padding-top:env(safe-area-inset-top)}
 .load{color:var(--act);font-weight:700}
 .swap{font-size:12px;color:var(--acc);background:var(--card2);border:1px solid var(--line);border-radius:999px;padding:4px 10px;margin:6px 0 2px}
 .tmr-b{display:flex;gap:12px;align-items:center}.tmr-b b{font-size:16px}.tmr-b small{margin-top:2px}
+/* ===== awards ===== */
+.streak.super{color:var(--txt);font:inherit;font-size:15px}.streak.super i{font-style:normal;font-size:12px;margin-left:4px;opacity:.9}
+.wday{padding-bottom:12px}.wday .bolt{position:absolute;bottom:0;font-style:normal;font-size:11px}.wday .dot{bottom:4px}
+.goals{padding:12px}.goals.perfect{background:linear-gradient(135deg,#2a1d0c,#1b2414);border-color:#ffc83d66}
+.goals.perfect .sec-h{color:#ffc83d}
+.pillars{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.pl{background:var(--card2);border:1.5px solid var(--line);border-radius:14px;padding:8px 4px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:1px}
+.pl-ic{width:34px;height:34px;border-radius:50%;background:var(--bg);display:flex;align-items:center;justify-content:center;font-size:17px;margin-bottom:3px}
+.pl.ok{border-color:var(--acc);background:#1c2614}.pl.ok .pl-ic{background:var(--acc);color:#111;font-weight:800}
+.pl b{font-size:12.5px}.pl small{font-size:9.5px;color:var(--mut);line-height:1.2;min-height:23px}.pl em{font-style:normal;font-size:11px;color:var(--act);font-weight:700}
+.pmsg{margin:8px 2px 0}
+.lvl{display:flex;gap:12px;align-items:center;margin-bottom:12px}
+.lvl-n{width:52px;height:52px;border-radius:14px;background:linear-gradient(135deg,var(--act),#ffc83d);color:#111;font-weight:900;font-size:24px;display:flex;align-items:center;justify-content:center;transform:rotate(-6deg)}
+.lvl-r{flex:1}.lvl-r small{color:var(--mut)}
+.aw-row{display:grid;grid-template-columns:repeat(4,1fr);text-align:center;gap:4px;margin:6px 0}
+.aw-row span{font-size:20px;display:block}.aw-row b{font-size:18px;display:block}.aw-row small{font-size:10.5px;color:var(--mut)}
+.aws .aw-row{grid-template-columns:repeat(3,1fr);margin:14px 0}
+.aws-hero{text-align:center;background:radial-gradient(circle at 50% 0%,#3a2410,#1d2522 70%);border-radius:18px;padding:16px;margin-bottom:14px}
+.aws-hero .bolt{font-size:42px}.aws-hero>b{font-size:48px;font-weight:900;display:block;line-height:1}.aws-hero small{color:var(--mut)}
+.aws-hero .track{margin:10px 20px 4px}
+.tiers{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px}
+.tier{background:var(--card2);border-radius:14px;padding:10px 4px;text-align:center;filter:grayscale(1);opacity:.45;border:1.5px solid transparent}
+.tier.ok{filter:none;opacity:1;border-color:var(--tc)}
+.tier span{font-size:26px;display:block}.tier b{display:block;font-size:13px;color:var(--tc)}.tier small{color:var(--mut);font-size:11px}
+.pgrid{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;margin-bottom:14px}
+.pgrid i{aspect-ratio:1;border-radius:8px;background:var(--card2);display:flex;align-items:center;justify-content:center;font-style:normal;font-size:13px}
+.pgrid i.perfect{background:linear-gradient(135deg,#ff6b2c,#ffc83d)}.pgrid i.frozen{background:#163040}.pgrid i.today{box-shadow:inset 0 0 0 1.5px var(--acc)}
+.gstreaks{display:grid;grid-template-columns:repeat(4,1fr);text-align:center;gap:6px}
+.gstreaks span{font-size:20px;display:block}.gstreaks b{font-size:18px;display:block;color:var(--act)}.gstreaks small{font-size:10px;color:var(--mut)}
+.howto{background:var(--card2);border-radius:14px;padding:12px;margin:14px 0 6px}.howto small{display:block;color:var(--mut);margin-top:6px;line-height:1.45}
+.awards .aw-row{margin-bottom:8px}
+.celebrate{text-align:center;position:relative;overflow:hidden;padding-top:10px}
+.cbig{font-size:72px;animation:pop .6s cubic-bezier(.2,1.6,.4,1)}@keyframes pop{from{transform:scale(.2);opacity:0}}
+.celebrate>small{color:#ffc83d;font-weight:800;letter-spacing:1.2px}.celebrate h2{margin:6px 0}
+.confetti{position:absolute;inset:0;pointer-events:none}
+.confetti i{position:absolute;top:-10px;width:8px;height:12px;border-radius:2px;animation:fall 2.2s ease-in forwards}
+@keyframes fall{to{transform:translateY(420px) rotate(540deg);opacity:0}}

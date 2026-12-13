@@ -117,12 +117,120 @@
     const w = d.workout, t = d.targets;
     return !!(w && w.completed && w.type !== 'rest') || (t && stepsForDay(k) >= t.steps * 0.9);
   }
-  function streak() {
-    let k = today(), n = 0;
-    if (!isActive(k)) k = E.addDays(k, -1);
-    while (isActive(k) && n < 999) { n++; k = E.addDays(k, -1); }
-    return n;
+
+  // ---------------- AWARDS: pillars, streaks, super streak, freezes, XP & levels ----------------
+  const PILLARS = [['train', '🏋️', 'Workout'], ['eat', '🥗', 'Diet'], ['move', '👟', 'Steps'], ['water', '💧', 'Water']];
+  const TIERS = [[3, 'Bronze', '🥉', '#cd7f32'], [7, 'Silver', '🥈', '#c0c7cf'], [14, 'Gold', '🥇', '#ffc83d'], [30, 'Platinum', '💠', '#7fe3ff'], [60, 'Diamond', '💎', '#b28cff'], [100, 'Legend', '👑', '#ff6b2c']];
+  const LEVELS = [[0, 'Beginner'], [150, 'Rookie'], [400, 'Regular'], [800, 'Committed'], [1400, 'Athlete'], [2200, 'Warrior'], [3300, 'Beast'], [4700, 'Elite'], [6500, 'Champion'], [9000, 'Legend']];
+  function tierOf(n) { let t = null; TIERS.forEach(x => { if (n >= x[0]) t = x; }); return t; }
+  function nextTier(n) { return TIERS.find(x => n < x[0]) || null; }
+
+  // Which of the 4 daily goals are done on day k.
+  function pillars(k) {
+    const d = DB.days[k];
+    const r = { train: false, eat: false, move: false, water: false, detail: {} };
+    if (!d || !d.targets) return r;
+    const t = d.targets, e = E.dayTotals(d), steps = stepsForDay(k), w = d.workout;
+    // Workout: done, or a planned rest / recovery day that wasn't skipped
+    r.train = !!(w && (w.completed || ((w.type === 'rest' || w.type === 'mobility' || w.type === 'cardio') && w.source === 'plan' && !w.skipped && (w.completed || steps >= t.steps * 0.8 || w.type === 'rest'))));
+    // Diet: at least 2 meals logged, calories within ±10% and protein ≥ 90%
+    r.eat = (d.meals || []).length >= 2 && e.kcal >= t.kcal * 0.9 && e.kcal <= t.kcal * 1.1 && e.protein >= t.protein * 0.9;
+    r.move = steps >= t.steps;
+    r.water = (d.water || 0) >= t.water;
+    r.detail = { kcal: [e.kcal, t.kcal], protein: [e.protein, t.protein], steps: [steps, t.steps], water: [d.water || 0, t.water], workout: w };
+    r.all = r.train && r.eat && r.move && r.water;
+    r.count = [r.train, r.eat, r.move, r.water].filter(Boolean).length;
+    return r;
   }
+
+  let AW_CACHE = null;
+  function awards() {
+    if (AW_CACHE) return AW_CACHE;
+    const start = (DB.profile && DB.profile.startDate) || today();
+    const t = today();
+    const run = { train: 0, eat: 0, move: 0, water: 0 }, best = { train: 0, eat: 0, move: 0, water: 0 };
+    let sup = 0, supBest = 0, freezes = 0, frozen = [], perfect = 0, xp = 0, perfectWeeks = 0, weekPerfect = 0;
+    const days = [];
+    for (let k = start; k <= t; k = E.addDays(k, 1)) {
+      const p = pillars(k), isToday = k === t;
+      PILLARS.forEach(([key]) => {
+        if (p[key]) { run[key]++; best[key] = Math.max(best[key], run[key]); }
+        else if (!isToday) run[key] = 0;
+      });
+      const mult = sup >= 30 ? 2 : sup >= 14 ? 1.5 : sup >= 7 ? 1.2 : 1;
+      xp += Math.round((p.count * 10 + (p.all ? 20 : 0)) * mult);
+      let state = 'miss';
+      if (p.all) {
+        sup++; perfect++; state = 'perfect';
+        if (sup % 7 === 0 && freezes < 2) freezes++;
+        supBest = Math.max(supBest, sup);
+      } else if (!isToday) {
+        if (sup > 0 && freezes > 0) { freezes--; frozen.push(k); state = 'frozen'; }
+        else sup = 0;
+      } else state = 'today';
+      // Perfect week = Mon–Sun with 7 perfect days
+      const dow = (new Date(k + 'T12:00').getDay() + 6) % 7;
+      if (dow === 0) weekPerfect = 0;
+      if (p.all) weekPerfect++;
+      if (dow === 6 && weekPerfect === 7) perfectWeeks++;
+      days.push({ k, state, count: p.count });
+    }
+    let lvl = 0; LEVELS.forEach((L, i) => { if (xp >= L[0]) lvl = i; });
+    const next = LEVELS[lvl + 1];
+    AW_CACHE = { run, best, sup, supBest, freezes, frozen, perfect, xp, lvl, lvlName: LEVELS[lvl][1], lvlFrom: LEVELS[lvl][0], lvlTo: next ? next[0] : null, nextName: next ? next[1] : null, perfectWeeks, days, today: pillars(t) };
+    return AW_CACHE;
+  }
+  function streak() { return awards().sup; }
+
+  function superChip() {
+    const a = awards(), tr = tierOf(a.sup);
+    return `<button class="streak super ${a.sup ? '' : 'off'}" data-act="awardsSheet" style="${tr ? `border-color:${tr[3]}` : ''}">⚡<b style="${tr ? `color:${tr[3]}` : ''}">${a.sup}</b>${a.freezes ? `<i>🧊${a.freezes}</i>` : ''}</button>`;
+  }
+
+  function goalsCard(k) {
+    const p = pillars(k), a = awards(), isToday = k === today();
+    const label = { train: x => x.workout ? (x.workout.completed ? 'Done' : x.workout.type === 'rest' ? 'Rest day' : p.train ? 'Walk done' : x.workout.type === 'cardio' ? 'Walk to do' : 'To do') : '—', eat: x => `${fmt(x.kcal[0])}/${fmt(x.kcal[1])} · P ${Math.round(x.protein[0])}/${x.protein[1]}g`, move: x => `${fmt(x.steps[0])}/${fmt(x.steps[1])}`, water: x => `${(x.water[0] / 1000).toFixed(1)}/${(x.water[1] / 1000).toFixed(1)} L` };
+    const go = { train: 'train', eat: 'food', move: 'walk', water: 'today' };
+    return `<div class="card goals ${p.all ? 'perfect' : ''}"><div class="sec-h">${p.all ? '⚡ PERFECT DAY' : (isToday ? "TODAY'S GOALS" : 'GOALS')} <span>${p.count}/4</span></div>
+      <div class="pillars">${PILLARS.map(([key, ic, l]) => `<div class="pl ${p[key] ? 'ok' : ''}" data-act="tab" data-tab="${go[key]}"><div class="pl-ic">${p[key] ? '✓' : ic}</div><b>${l}</b><small>${p.detail.kcal ? label[key](p.detail) : '—'}</small><em>🔥 ${a.run[key]}</em></div>`).join('')}</div>
+      ${p.all ? `<p class="small pmsg">All 4 goals done, so your super streak is now <b>${a.sup} day${a.sup === 1 ? '' : 's'}</b>.</p>` : isToday ? `<p class="small muted pmsg">Hit all 4 for a <b>Perfect Day</b> ⚡ and grow your super streak${a.sup ? ` (now ${a.sup})` : ''}.</p>` : ''}</div>`;
+  }
+
+  function awardsCard() {
+    const a = awards(), tr = tierOf(a.supBest), nt = nextTier(a.sup);
+    const lvlPct = a.lvlTo ? (a.xp - a.lvlFrom) / (a.lvlTo - a.lvlFrom) * 100 : 100;
+    return `<div class="card awards" data-act="awardsSheet"><div class="sec-h">AWARDS <span>See all ›</span></div>
+      <div class="lvl"><div class="lvl-n">${a.lvl + 1}</div><div class="lvl-r"><b>Level ${a.lvl + 1} · ${a.lvlName}</b><div class="track"><div class="fill" style="width:${lvlPct}%;background:linear-gradient(90deg,var(--act),#ffc83d)"></div></div><small>${fmt(a.xp)} XP${a.lvlTo ? ` · ${fmt(a.lvlTo - a.xp)} to ${a.nextName}` : ' · max level'}</small></div></div>
+      <div class="aw-row"><div><span>⚡</span><b>${a.sup}</b><small>Super streak</small></div><div><span>${tr ? tr[2] : '🏅'}</span><b>${a.supBest}</b><small>Best${tr ? ' · ' + tr[1] : ''}</small></div><div><span>🧊</span><b>${a.freezes}</b><small>Freezes</small></div><div><span>🌟</span><b>${a.perfect}</b><small>Perfect days</small></div></div>
+      ${nt ? `<small class="muted">${nt[0] - a.sup} more perfect day${nt[0] - a.sup === 1 ? '' : 's'} for ${nt[2]} ${nt[1]}</small>` : ''}</div>`;
+  }
+
+  function awardsSheet() {
+    const a = awards(), nt = nextTier(a.sup), bs = badges();
+    const last28 = a.days.slice(-28);
+    sheet(`<div class="aws"><div class="aws-hero"><div class="bolt">⚡</div><b>${a.sup}</b><small>day super streak</small>${nt ? `<div class="track"><div class="fill" style="width:${a.sup / nt[0] * 100}%;background:${nt[3]}"></div></div><small>${nt[0] - a.sup} to ${nt[2]} ${nt[1]}</small>` : '<small>👑 Legend status</small>'}</div>
+      <div class="sec-h">STREAK TIERS</div><div class="tiers">${TIERS.map(x => `<div class="tier ${a.supBest >= x[0] ? 'ok' : ''}" style="--tc:${x[3]}"><span>${x[2]}</span><b>${x[1]}</b><small>${x[0]} days</small></div>`).join('')}</div>
+      <div class="sec-h">LAST 4 WEEKS</div><div class="pgrid">${last28.map(d => `<i class="${d.state}" title="${d.k}">${d.state === 'frozen' ? '🧊' : d.state === 'perfect' ? '⚡' : ''}</i>`).join('')}</div>
+      <div class="sec-h">GOAL STREAKS <span>current · best</span></div><div class="gstreaks">${PILLARS.map(([k, ic, l]) => `<div><span>${ic}</span><b>${a.run[k]}</b><small>${l} · best ${a.best[k]}</small></div>`).join('')}</div>
+      <div class="aw-row"><div><span>🏆</span><b>${a.perfectWeeks}</b><small>Perfect weeks</small></div><div><span>🧊</span><b>${a.freezes}/2</b><small>Streak freezes</small></div><div><span>⭐</span><b>${fmt(a.xp)}</b><small>Total XP</small></div></div>
+      <div class="sec-h">BADGES <span>${bs.filter(b => b[2]).length}/${bs.length}</span></div><div class="badges">${bs.map(([i, l, ok]) => `<div class="bd ${ok ? 'ok' : ''}"><span>${i}</span><small>${l}</small></div>`).join('')}</div>
+      <div class="howto"><b>How it works</b><small>⚡ <b>Perfect Day</b>: workout (or planned rest) + diet on target (±10% calories, 90% protein) + step goal + water goal.</small><small>🔥 Each goal has its own streak too, so you can keep your steps streak even on a bad food day.</small><small>🧊 Every 7 perfect days in a row earns a <b>streak freeze</b> (max 2). It saves your super streak automatically on a missed day.</small><small>⭐ XP: +10 per goal, +20 for a perfect day. A longer super streak multiplies it: 7+ days ×1.2, 14+ ×1.5, 30+ ×2.</small></div>
+      <button class="primary" data-act="closeSheet">Close</button></div>`);
+  }
+
+  function maybeCelebrate() {
+    const k = today(); DB.state.celebrated = DB.state.celebrated || {};
+    if (DB.state.celebrated[k] || $('#sheet').classList.contains('show')) return;
+    const p = pillars(k); if (!p.all) return;
+    DB.state.celebrated[k] = true; save();
+    const a = awards(), tr = tierOf(a.sup), newTier = tr && tr[0] === a.sup;
+    sheet(`<div class="celebrate"><div class="confetti">${Array.from({ length: 40 }, (_, i) => `<i style="left:${(i * 37) % 100}%;animation-delay:${(i % 10) * 0.12}s;background:${['#ff6b2c', '#b6f24a', '#5bc0ff', '#ffc83d', '#ff8fab'][i % 5]}"></i>`).join('')}</div>
+      <div class="cbig">${newTier ? tr[2] : '⚡'}</div><small>${newTier ? tr[1].toUpperCase() + ' STREAK UNLOCKED' : 'PERFECT DAY'}</small><h2>${a.sup} day super streak!</h2>
+      <p class="muted">Workout ✓ Diet ✓ Steps ✓ Water ✓<br>+${Math.round(60 * (a.sup >= 30 ? 2 : a.sup >= 14 ? 1.5 : a.sup >= 7 ? 1.2 : 1))} XP${a.sup % 7 === 0 && a.freezes ? ' · 🧊 streak freeze earned' : ''}</p>
+      <button class="primary" data-act="closeSheet">Keep it going 💪</button></div>`);
+    if (window.Native && window.Native.vibrate) try { window.Native.vibrate(); } catch (e) { }
+  }
+
   function weekNav() {
     const ws = weekStart(VIEW), t = today();
     const m = new Date(VIEW + 'T12:00').toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
@@ -130,10 +238,11 @@
     for (let i = 0; i < 7; i++) {
       const k = E.addDays(ws, i), fut = k > t, d = DB.days[k];
       let pct = 0;
-      if (d && d.targets && !fut) { const e = E.dayTotals(d); pct = dayScore(d, e, stepsForDay(k)) / 100; }
+      const perfectDay = !fut && pillars(k).all;
+      if (d && d.targets && !fut) { const e = E.dayTotals(d); pct = perfectDay ? 1 : dayScore(d, e, stepsForDay(k)) / 100; }
       const r = 15, c = 2 * Math.PI * r;
       h += `<button class="wday ${k === VIEW ? 'sel' : ''} ${fut ? 'fut' : ''}" data-act="pick" data-k="${k}" ${fut ? 'disabled' : ''}><small>${WD[i]}</small>
-        <svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="${r}" stroke="var(--line)" stroke-width="3" fill="none"/>${pct ? `<circle cx="18" cy="18" r="${r}" stroke="var(--acc)" stroke-width="3" fill="none" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - Math.min(1, pct))}" transform="rotate(-90 18 18)"/>` : ''}<text x="18" y="22.5" text-anchor="middle">${+k.slice(8)}</text></svg>${isActive(k) ? '<i class="dot"></i>' : ''}</button>`;
+        <svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="${r}" stroke="var(--line)" stroke-width="3" fill="none"/>${pct ? `<circle cx="18" cy="18" r="${r}" stroke="${perfectDay ? '#ffc83d' : 'var(--acc)'}" stroke-width="3" fill="none" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - Math.min(1, pct))}" transform="rotate(-90 18 18)"/>` : ''}<text x="18" y="22.5" text-anchor="middle">${+k.slice(8)}</text></svg>${perfectDay ? '<i class="bolt">⚡</i>' : isActive(k) ? '<i class="dot"></i>' : ''}</button>`;
     }
     return h + '</div></div>';
   }
@@ -200,8 +309,9 @@
     const hour = new Date().getHours();
     const hello = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
     const dateLbl = new Date(VIEW + 'T12:00').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' }).toUpperCase();
-    let h = `<header class="top"><div class="avatar" data-act="tab" data-tab="me">${esc((p.name || 'U')[0].toUpperCase())}</div><div class="top-t"><small>${dateLbl}</small><b>${hello}${p.name ? ', ' + esc(p.name.split(' ')[0]) : ''}</b></div><div class="streak ${st ? '' : 'off'}">🔥<b>${st}</b></div></header>`;
+    let h = `<header class="top"><div class="avatar" data-act="tab" data-tab="me">${esc((p.name || 'U')[0].toUpperCase())}</div><div class="top-t"><small>${dateLbl}</small><b>${hello}${p.name ? ', ' + esc(p.name.split(' ')[0]) : ''}</b></div>${superChip()}</header>`;
     h += weekNav();
+    h += goalsCard(VIEW);
     if (!DB.settings.key) h += `<div class="card warn" data-act="aiSettings">🔑 Add your AI key to log meals from photos. <u>Set up</u></div>`;
     // Activity rings
     const kcalPct = Math.round(e.kcal / t.kcal * 100), stepPct = Math.round(steps / t.steps * 100), protPct = Math.round(e.protein / t.protein * 100);
@@ -570,7 +680,7 @@
       <div class="sum-stats"><div><b>${st.mins}</b><small>MINUTES</small></div><div><b>${st.vol ? fmt(st.vol) : st.done}</b><small>${st.vol ? 'KG LIFTED' : 'SETS'}</small></div><div><b>${st.kcal}</b><small>KCAL</small></div></div>
       ${muscleMap(heatOf(w), 150)}
       ${(w.prs || []).length ? `<div class="prs"><b>🥇 New personal records</b>${w.prs.map(p => `<small>${esc(p)}</small>`).join('')}</div>` : ''}
-      <p class="muted small">🔥 Streak: ${streak()} day${streak() === 1 ? '' : 's'}. Tomorrow's plan adjusts around the muscles you just trained.</p>
+      <p class="muted small">🔥 Workout streak: ${awards().run.train} day${awards().run.train === 1 ? '' : 's'} · ⚡ super streak ${awards().sup}. Tomorrow's plan adjusts around the muscles you just trained.</p>
       <button class="primary" data-act="closeSheet">Done</button></div>`);
   }
   function replanTomorrowIfFuture() { const k = E.addDays(VIEW, 1); if (DB.days[k] && DB.days[k].workout && !DB.days[k].workout.completed && DB.days[k].workout.source === 'plan') planWorkout(k); }
@@ -589,7 +699,7 @@
     refreshSteps();
     const d = ensureDay(VIEW), p = DB.profile, steps = stepsForDay(VIEW), t = d.targets.steps;
     const info = E.stepsInfo(steps, p);
-    let h = `<header class="pg"><h1>Walk</h1><div class="streak ${streak() ? '' : 'off'}">🔥<b>${streak()}</b></div></header>`;
+    let h = `<header class="pg"><h1>Walk</h1><div class="streak ${awards().run.move ? '' : 'off'}">👟🔥<b>${awards().run.move}</b></div></header>`;
     if (VIEW !== today()) h += dayNav();
     if (AI.hasNative() && !STEPS.available) h += `<div class="card warn">This phone has no step-counter sensor. Add steps manually below.</div>`;
     else if (AI.hasNative() && !STEPS.granted) h += `<div class="card warn" data-act="stepPerm">👟 Allow <b>Physical activity</b> permission so I can count your steps. <u>Allow</u></div>`;
@@ -632,6 +742,7 @@
       ['🏁', 'First workout', wos.length >= 1], ['💪', '10 workouts', wos.length >= 10], ['🏋️', '50 workouts', wos.length >= 50],
       ['🔥', '7-day streak', best >= 7], ['⚡', '30-day streak', best >= 30], ['👟', '10k steps day', maxSteps >= 10000],
       ['🚀', '20k steps day', maxSteps >= 20000], ['🥩', 'Protein × 7', protDays >= 7], ['📸', 'Logged 7 days', logStreak >= 7],
+      ['⚡', 'First perfect day', awards().perfect >= 1], ['🏆', 'Perfect week', awards().perfectWeeks >= 1], ['💯', '100 perfect days', awards().perfect >= 100],
       ['⚖️', '−1 kg', lost >= 1], ['🎯', '−5 kg', lost >= 5], ['🏆', 'Goal reached', Math.abs(DB.profile.weightKg - DB.profile.targetWeightKg) < 0.5]
     ];
   }
@@ -648,7 +759,7 @@
     const km = days.reduce((a, k) => a + E.stepsInfo(stepsForDay(k), p).km, 0);
     const since = new Date((p.startDate || today()) + 'T12:00').toLocaleDateString('en-IN', { month: 'short', year: 'numeric' });
     let h = `<div class="prof"><div class="avatar xl">${esc((p.name || 'U')[0].toUpperCase())}</div><h2>${esc(p.name || 'You')}</h2><small>${bt.goal === 'lose' ? 'Fat loss' : bt.goal === 'gain' ? 'Muscle gain' : 'Recomposition'} · Member since ${since}</small>
-      <div class="pstats"><div><b>${nW}</b><small>Workouts</small></div><div><b>${km.toFixed(1)}</b><small>km walked</small></div><div><b>${streak()}</b><small>Day streak</small></div></div></div>`;
+      <div class="pstats"><div><b>${nW}</b><small>Workouts</small></div><div><b>${km.toFixed(1)}</b><small>km walked</small></div><div><b>⚡${streak()}</b><small>Super streak</small></div></div></div>`;
     // Transformation
     h += `<div class="card"><div class="sec-h">TRANSFORMATION <span data-act="editProfile">Edit ›</span></div><div class="trans">
       <div class="tf"><div class="tfig">${B.svg(p.bodyType || 'average', p.sex)}</div><b>${start} kg</b><small>Start · ${(B.TYPES[p.bodyType] || {}).label || ''}</small></div>
@@ -657,9 +768,7 @@
       ${bt.deadline ? `<p class="small aiinfo">${esc(deadlineText(p))}</p>` : ''}</div>`;
     // Weight chart
     h += `<div class="card"><div class="sec-h">WEIGHT <span>BMI ${E.bmi(p).toFixed(1)}</span></div>${weightChart(ws)}<button class="primary" data-act="body">Log weight · waist · sleep</button></div>`;
-    // Badges
-    const bs = badges();
-    h += `<div class="card"><div class="sec-h">ACHIEVEMENTS <span>${bs.filter(b => b[2]).length}/${bs.length}</span></div><div class="badges">${bs.map(([i, l, ok]) => `<div class="bd ${ok ? 'ok' : ''}"><span>${i}</span><small>${l}</small></div>`).join('')}</div></div>`;
+    h += awardsCard();
     // Coach
     h += `<div class="card"><div class="coach-h"><span class="cav">🤖</span><div><b>Ask your coach</b><small>Knows your plan, food and workouts</small></div></div><div class="chat">${DB.chat.slice(-6).map(m => `<div class="msg ${m.role}">${esc(m.text).replace(/\n/g, '<br>')}</div>`).join('') || '<small class="muted">Try: "What should I eat for dinner to hit protein?" or "My knee hurts on lunges, what instead?"</small>'}</div><div class="row"><input id="cq" placeholder="Ask anything…"><button class="primary sm" data-act="ask">Send</button></div></div>`;
     // Plan numbers
@@ -1047,10 +1156,12 @@
   function render() {
     if (!DB.profile) return onboarding();
     refreshSteps();
+    AW_CACHE = null;
     const v = { today: renderToday, food: renderFood, train: renderTrain, walk: renderWalk, me: renderMe }[TAB]();
     app().innerHTML = v;
     document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === TAB));
     $('#fab').style.display = (TAB === 'today' || TAB === 'food') ? '' : 'none';
+    setTimeout(maybeCelebrate, 400);
     save();
   }
 
@@ -1063,6 +1174,7 @@
     summary: () => showSummary(ensureDay(VIEW).workout),
     addFood: el => addFoodSheet(el.dataset.m),
     fab: () => fabSheet(),
+    awardsSheet: () => awardsSheet(),
     equipPick: el => equipSheet(el.dataset.m),
     swapEx: el => { syncSetInputs(); const w = ensureDay(VIEW).workout, i = +el.dataset.e; const n = E.swapExercise(DB.profile, w, i); if (!n) return toast('No other option for this move with this equipment'); w.exercises[i] = n; save(); render(); toast('Swapped to ' + n.name); },
     glassAdd: () => { closeSheet(); const d = ensureDay(VIEW); d.water = (d.water || 0) + 250; save(); render(); toast('💧 +250 ml'); },
