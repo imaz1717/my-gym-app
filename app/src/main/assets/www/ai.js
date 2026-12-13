@@ -121,7 +121,7 @@
 
   async function analyzeEquipment(settings, images) {
     const system = 'You identify home workout equipment in photos. Output JSON only.';
-    const text = 'List the workout equipment visible in these photos of my home. Read weight markings on kettlebells/dumbbells/plates if visible. JSON: {"kettlebell":bool,"kb_weights":"e.g. 12 kg, 16 kg or empty","dumbbells":bool,"db_weights":"string or empty","pullupBar":bool,"bands":bool,"barbell":bool,"bench":bool,"other":["mat","skipping rope",...],"summary":"one short sentence"}';
+    const text = 'List the workout equipment visible in these photos of my home. Read weight markings on kettlebells/dumbbells/plates if visible. JSON: {"kettlebell":bool,"kb_weights":"e.g. 12 kg, 16 kg or empty","dumbbells":bool,"db_weights":"string or empty","pullupBar":bool,"bands":bool,"barbell":bool,"bench":bool,"rack":bool,"other":["mat","skipping rope",...],"summary":"one short sentence"}';
     const r = await ask(settings, { system, text, images, json: true, maxTokens: 800 });
     return r;
   }

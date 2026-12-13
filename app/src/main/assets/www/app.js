@@ -401,6 +401,7 @@
     h += `<div class="segbar">${Array.from({ length: goal }, (_, i) => `<i class="${i < doneWeek ? 'on' : ''}"></i>`).join('')}</div>`;
     if (VIEW !== today()) h += dayNav();
     if (!w) return h + '<div class="empty">No workout for this day.</div>';
+    if (!w.completed && !w.startedAt && VIEW === today()) h += equipBar(w);
     if (w.startedAt && !w.completed) h += `<div class="live"><span class="pulse"></span><b id="elapsed">${fmtElapsed(Date.now() - w.startedAt)}</b><small>${workoutStats(w).done}/${workoutStats(w).sets} sets</small><button data-act="complete">Finish</button></div>`;
     h += workoutHero(w, false);
     if ((w.note || []).length) h += `<div class="card coach slim"><ul class="reasons">${[].concat(w.note).map(n => `<li>${esc(n)}</li>`).join('')}</ul></div>`;
@@ -411,7 +412,7 @@
       const logs = x.log || [], simple = x.pat === 'cardio' || x.pat === 'mobility';
       const allDone = x.sets && (x.done || []).filter(Boolean).length >= x.sets;
       h += `<div class="card ex ${allDone ? 'exdone' : ''}"><div class="ex-h"><span class="exn">${allDone ? '✓' : i + 1}</span><div class="ex-t"><b>${esc(x.name)}</b><small>${x.sets} × ${esc(x.reps)}${x.rest ? ` · rest ${x.rest}s` : ''}</small></div><span class="eqtag">${({ kb: 'KETTLEBELL', db: 'DUMBBELL', bb: 'BARBELL', gym: 'MACHINE', bw: 'BODYWEIGHT', bar: 'BAR', band: 'BAND' })[x.eq] || ''}</span></div>
-        <small class="cue">${esc(x.cue || '')}</small>${hint ? `<small class="hint">📈 ${esc(hint)}</small>` : ''}
+        <small class="cue">${x.load ? `<b class="load">Use ${esc(x.load)}</b> · ` : ''}${esc(x.cue || '')}</small>${!w.completed && x.pat !== 'ai' && x.pat !== 'cardio' ? `<button class="swap" data-act="swapEx" data-e="${i}">⇄ Swap exercise</button>` : ''}${hint ? `<small class="hint">📈 ${esc(hint)}</small>` : ''}
         <div class="stbl">${simple ? '' : '<div class="st-h"><span>SET</span><span>PREVIOUS</span><span>KG</span><span>REPS</span><span></span></div>'}
         ${Array.from({ length: x.sets }, (_, s) => {
           const pv = prev && prev.sets && prev.sets[s];
@@ -421,6 +422,7 @@
     if (VIEW === today() || !w.completed) {
       h += `<div class="stack">${w.completed ? '' : w.startedAt ? `<button class="primary big" data-act="complete">🏁 Finish workout</button>` : `<button class="primary big" data-act="startWk">▶ Start workout</button>`}<div class="row2"><button class="ghost" data-act="changeWk">🔄 Change</button>${!w.completed && !w.skipped ? `<button class="ghost" data-act="skipWk">⏭ Skip</button>` : ''}${w.completed ? `<button class="ghost" data-act="undoWk">↩ Undo</button>` : ''}</div></div>`;
     }
+    if (VIEW === today()) h += tomorrowCard();
     // Muscles this week
     const heat = {}; let mx = 0;
     for (let i = 0; i < 7; i++) { const x = DB.days[E.addDays(today(), -i)]; if (!x || !x.workout || !x.workout.completed) continue; const m = musclesOf(x.workout); Object.keys(m.prim).forEach(k => { heat[k] = (heat[k] || 0) + m.prim[k]; mx = Math.max(mx, heat[k]); }); Object.keys(m.sec).forEach(k => { heat[k] = (heat[k] || 0) + m.sec[k] * 0.4; mx = Math.max(mx, heat[k]); }); }
@@ -439,6 +441,51 @@
         <div class="fmap">${muscleMap(heatOf(x), 70)}<div class="ftags">${Object.keys(musclesOf(x).prim).slice(0, 5).map(m => `<span>${cap(m)}</span>`).join('')}</div></div></div>`;
     });
     return h;
+  }
+  const MODES = [['home', '🏠', 'Home'], ['kettlebell', '🔔', 'Kettlebell'], ['dumbbell', '🏋️', 'Dumbbell'], ['barbell', '🏋️‍♂️', 'Barbell'], ['gym', '🏢', 'Gym'], ['bodyweight', '🤸', 'No equipment']];
+  function equipBar(w) {
+    return `<div class="card eqbar"><div class="sec-h">TRAIN TODAY WITH</div><div class="eqchips">${MODES.map(([m, i, l]) => `<button class="eqc ${w.mode === m && w.source === 'custom' ? 'sel' : ''}" data-act="equipPick" data-m="${m}"><span>${i}</span>${l}</button>`).join('')}</div></div>`;
+  }
+  function kitText(mode) {
+    const e = DB.profile.equipment || {};
+    if (mode === 'kettlebell') return e.kbWeights ? `Your kettlebells: ${e.kbWeights}` : 'Tip: add your kettlebell weights in Profile so I can tell you which bell to use.';
+    if (mode === 'dumbbell') return e.dbWeights ? `Your dumbbells: ${e.dbWeights}` : 'Tip: add your dumbbell weights in Profile so I can suggest loads.';
+    if (mode === 'barbell') return 'Barbell + plates. Pull-ups or bodyweight rows are used where a barbell move doesn\'t fit.';
+    if (mode === 'gym') return 'Full gym: barbells, machines, cables and dumbbells.';
+    if (mode === 'bodyweight') return 'Just your body' + (e.pullupBar ? ' and your pull-up bar.' : '.');
+    const items = [e.kettlebell && ('kettlebell' + (e.kbWeights ? ' (' + e.kbWeights + ')' : '')), e.dumbbells && ('dumbbells' + (e.dbWeights ? ' (' + e.dbWeights + ')' : '')), e.barbell && 'barbell', e.pullupBar && 'pull-up bar', e.bands && 'bands', e.bench && 'bench', e.rack && 'squat rack'].concat(e.other || []).filter(Boolean);
+    return items.length ? 'Using what you have at home: ' + items.join(', ') + '.' : 'No home equipment saved yet: add photos in Profile → Training. Using bodyweight for now.';
+  }
+  function equipSheet(mode) {
+    const d = ensureDay(VIEW), w = d.workout, p = DB.profile;
+    const planned = w && w.source === 'plan' ? w.type : (w && w.plannedType) || E.planDay(p, VIEW, pastDays(VIEW, 10), DB.state).session.type;
+    const rec = E.suggestFocus(p, VIEW, pastDays(VIEW, 10), planned);
+    const [, icon, label] = MODES.find(x => x[0] === mode);
+    const FOC = [['full', 'Full body'], ['upper', 'Upper body'], ['lower', 'Lower body'], ['push', 'Push'], ['pull', 'Pull'], ['legs', 'Legs'], ['cond', 'Conditioning']];
+    let focus = rec.type, mins = p.sessionMin || 45;
+    sheet(`<h3>${icon} ${label} workout</h3><p class="muted small">${esc(kitText(mode))}</p>
+      <label>Focus</label><div class="focus">${FOC.map(([t, l]) => `<button class="chip ${t === rec.type ? 'sel' : ''}" data-f="${t}">${t === rec.type ? '✨ ' : ''}${l}</button>`).join('')}</div>
+      <p class="small aiinfo">✨ Recommended: ${esc(rec.reason)}</p>
+      <label>Time available</label><div class="row" id="mins">${[20, 30, 45, 60].map(m => `<button class="chip ${m === mins ? 'sel' : ''}" data-m="${m}">${m} min</button>`).join('')}</div>
+      <button class="primary" id="build">Build my ${label.toLowerCase()} workout</button>`, s => {
+      s.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { focus = b.dataset.f; s.querySelectorAll('[data-f]').forEach(x => x.classList.toggle('sel', x === b)); });
+      s.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { mins = +b.dataset.m; s.querySelectorAll('[data-m]').forEach(x => x.classList.toggle('sel', x === b)); });
+      s.querySelector('#build').onclick = () => {
+        const n = E.buildSession(p, { type: focus, mode, minutes: mins, seed: VIEW + mode + focus + Math.random(), history: pastDays(VIEW, 4).map(x => x.workout && x.workout.exercises ? x.workout.exercises.map(e => e.id) : []), finisher: E.baseTargets(p).push !== 'normal' });
+        n.source = 'custom'; n.advances = false; n.plannedType = planned;
+        n.note = [focus === rec.type ? rec.reason : `You picked ${E.TEMPLATES[focus].title.toLowerCase()} with ${label.toLowerCase()}.`, "Tomorrow's plan will work around the muscles this session trains."];
+        d.workout = n; save(); closeSheet(); render(); toast(`${label} workout ready 💪`);
+      };
+    });
+  }
+  function tomorrowCard() {
+    const d = DB.days[today()], w = d && d.workout; if (!w) return '';
+    const tk = E.addDays(today(), 1);
+    const past = pastDays(tk, 10).map(x => x.date === today() ? { date: x.date, workout: Object.assign({}, x.workout, { completed: w.type !== 'rest' }) } : x);
+    const st = Object.assign({}, DB.state, { rotation: (DB.state.rotation || 0) + (w.advances && !w.rotationCounted ? 1 : 0) });
+    const r = E.planDay(DB.profile, tk, past, st);
+    const why = (r.session.note || [])[0];
+    return `<div class="card tmr"><div class="sec-h">TOMORROW${w.completed ? '' : ' (if you finish today)'}</div><div class="tmr-b"><div>${muscleMap(heatOf(r.session), 60)}</div><div><b>${esc(r.session.title)}</b><small>${r.session.type === 'cardio' || r.session.type === 'mobility' ? r.session.minutes + ' min' : r.session.exercises.length + ' exercises · ' + r.session.minutes + ' min'}</small>${why ? `<small class="muted">${esc(why)}</small>` : ''}</div></div></div>`;
   }
   const cap = s => ({ lowerback: 'Lower back' }[s] || s[0].toUpperCase() + s.slice(1));
   function fmtElapsed(ms) { const s = Math.floor(ms / 1000), m = Math.floor(s / 60); return `${String(m).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; }
@@ -684,7 +731,7 @@
 
   // ---------------- profile / onboarding ----------------
   const INJURIES = [['knee', 'Knees'], ['back', 'Lower back'], ['shoulder', 'Shoulders'], ['neck', 'Neck'], ['wrist', 'Wrists'], ['elbow', 'Elbows'], ['hip', 'Hips'], ['ankle', 'Ankles']];
-  const HOME_EQ = [['kettlebell', '🔔 Kettlebell(s)'], ['dumbbells', '🏋️ Dumbbells'], ['pullupBar', '🪜 Pull-up bar'], ['bands', '🎗️ Resistance bands'], ['barbell', '🏋️ Barbell & plates'], ['bench', '🪑 Bench']];
+  const HOME_EQ = [['kettlebell', '🔔 Kettlebell(s)'], ['dumbbells', '🏋️ Dumbbells'], ['pullupBar', '🪜 Pull-up bar'], ['bands', '🎗️ Resistance bands'], ['barbell', '🏋️ Barbell & plates'], ['bench', '🪑 Bench'], ['rack', '🗄️ Squat rack']];
   // Photos picked during setup/edit live here until they're analysed (full-size images aren't stored).
   let PH = { body: null, equip: [] };
 
@@ -1016,6 +1063,8 @@
     summary: () => showSummary(ensureDay(VIEW).workout),
     addFood: el => addFoodSheet(el.dataset.m),
     fab: () => fabSheet(),
+    equipPick: el => equipSheet(el.dataset.m),
+    swapEx: el => { syncSetInputs(); const w = ensureDay(VIEW).workout, i = +el.dataset.e; const n = E.swapExercise(DB.profile, w, i); if (!n) return toast('No other option for this move with this equipment'); w.exercises[i] = n; save(); render(); toast('Swapped to ' + n.name); },
     glassAdd: () => { closeSheet(); const d = ensureDay(VIEW); d.water = (d.water || 0) + 250; save(); render(); toast('💧 +250 ml'); },
     stepsAdd: () => { closeSheet(); go('walk'); },
     day: el => { const n = +el.dataset.n; const k = E.addDays(VIEW, n); if (k > today()) return; syncSetInputs(); VIEW = k; render(); },

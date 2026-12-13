@@ -320,6 +320,34 @@
     X('db_calf', 'Dumbbell Calf Raise', 'db', 'calf', '12-15', 'Hold dumbbells, full range.', [], 3),
     // Barbell / gym
     X('bb_squat', 'Barbell Back Squat', 'bb', 'squat', '5-8', 'Brace, sit down between hips, drive up.', ['knee', 'back'], 6),
+    X('bb_zercher', 'Zercher Squat', 'bb', 'squat', '6-8', 'Deadlift the bar, rest it in your elbow creases, squat down. No rack needed.', ['knee', 'back'], 6),
+    X('bb_clean_fsq', 'Clean + Front Squat', 'bb', 'squat', '5-6', 'Clean the bar from the floor to your shoulders, then front squat. No rack needed.', ['knee', 'wrist'], 7),
+    X('bb_front_squat', 'Barbell Front Squat', 'bb', 'squat', '6-8', 'Bar on front of shoulders, elbows high, sit straight down.', ['knee', 'wrist'], 6),
+    X('bb_box_squat', 'Barbell Box Squat', 'bb', 'squat', '6-8', 'Sit back to a box, pause, drive up. Easier on the knees.', ['back'], 6),
+    X('bb_rev_lunge', 'Barbell Reverse Lunge', 'bb', 'lunge', '8/side', 'Bar on back, step back, keep torso tall.', ['knee'], 6),
+    X('bb_split_squat', 'Barbell Split Squat', 'bb', 'lunge', '8/side', 'Static split stance, lower straight down.', ['knee'], 6),
+    X('bb_step_up', 'Barbell Step-Up', 'bb', 'lunge', '8/side', 'Low box, drive through the top leg.', [], 6),
+    X('bb_good_morning', 'Good Morning', 'bb', 'hinge', '8-10', 'Light bar on back, soft knees, hinge until hamstrings stretch.', ['back'], 5),
+    X('bb_glute_bridge', 'Barbell Glute Bridge', 'bb', 'hinge', '10-12', 'Bar on hips (use a pad), squeeze at the top.', [], 5),
+    X('bb_row', 'Barbell Bent-Over Row', 'bb', 'pull_h', '8-10', 'Hinge to 45°, pull the bar to your belly button.', ['back'], 6),
+    X('bb_pendlay', 'Pendlay Row', 'bb', 'pull_h', '6-8', 'Flat back, row from the floor each rep.', ['back'], 6),
+    X('bb_floor_press', 'Barbell Floor Press', 'bb', 'push_h', '6-10', 'Lie on the floor, lower until elbows touch, press.', [], 5),
+    X('bb_push_press', 'Barbell Push Press', 'bb', 'push_v', '6-8', 'Small knee dip, drive the bar overhead.', ['shoulder', 'back'], 6),
+    X('bb_landmine', 'Landmine Press', 'bb', 'push_v', '8-10/side', 'One end of the bar in a corner, press up and forward. Shoulder friendly.', [], 5),
+    X('bb_curl', 'Barbell Curl', 'bb', 'arms', '8-12', 'Elbows by your sides, no swinging.', ['wrist'], 4),
+    X('bb_cgbp', 'Close-Grip Bench / Floor Press', 'bb', 'arms', '8-10', 'Hands shoulder-width, elbows tucked: triceps focus.', ['wrist'], 5),
+    X('bb_skull', 'Barbell Skull Crusher', 'bb', 'arms', '10-12', 'Lower bar to forehead slowly, elbows still.', ['wrist'], 4),
+    X('bb_rollout', 'Barbell Ab Rollout', 'bb', 'core', '6-10', 'From knees, roll the bar out, ribs down, pull back with abs.', ['back'], 5),
+    X('bb_landmine_rot', 'Landmine Rotation', 'bb', 'core', '8/side', 'Arms straight, rotate the bar side to side from your hips.', ['back'], 5),
+    X('bb_calf', 'Barbell Calf Raise', 'bb', 'calf', '12-15', 'Bar on back, full stretch, pause at top.', [], 3),
+    X('bb_thruster', 'Barbell Thruster', 'bb', 'cond', '8', 'Front squat straight into an overhead press.', ['knee', 'shoulder'], 9),
+    X('bb_complex', 'Barbell Complex', 'bb', 'cond', '6 each', 'Light bar: 6 deadlifts, 6 rows, 6 cleans, 6 presses, no rest.', ['back'], 9),
+    X('bb_farmer', 'Barbell Suitcase Carry', 'bb', 'carry', '20 m/side', 'Hold the bar in the middle, one side, walk tall.', [], 6),
+    X('db_step_up', 'Dumbbell Step-Up', 'db', 'lunge', '10/side', 'Whole foot on the step, drive up.', [], 5),
+    X('db_goblet_box', 'Dumbbell Box Squat', 'db', 'squat', '10-12', 'Sit back to a chair, stand up. Knee friendly.', [], 5),
+    X('db_renegade', 'Renegade Row', 'db', 'core', '8/side', 'Plank on dumbbells, row one side at a time, hips square.', ['wrist'], 6),
+    X('db_thruster', 'Dumbbell Thruster', 'db', 'cond', '10', 'Squat with dumbbells at shoulders, press overhead as you stand.', ['knee', 'shoulder'], 9),
+    X('db_snatch', 'Single-Arm Dumbbell Snatch', 'db', 'cond', '8/side', 'Hinge, explode up and punch the dumbbell overhead.', ['shoulder', 'back'], 9),
     X('gym_leg_press', 'Leg Press', 'gym', 'squat', '10-12', 'Feet mid-platform, don\'t lock knees.', [], 5),
     X('bb_deadlift', 'Barbell Deadlift', 'bb', 'hinge', '5', 'Bar over mid-foot, flat back, push the floor away.', ['back'], 6),
     X('bb_rdl', 'Barbell RDL', 'bb', 'hinge', '8-10', 'Hips back, bar close to legs.', ['back'], 6),
@@ -371,18 +399,44 @@
 
   function availableEq(p, mode) {
     const e = p.equipment || {};
-    if (mode === 'kettlebell') return ['kb', 'bw'];
-    if (mode === 'bodyweight') return ['bw'].concat(e.pullupBar ? ['bar'] : []).concat(e.bands ? ['band'] : []);
-    if (mode === 'dumbbell') return ['db', 'bw'];
+    const extra = (e.pullupBar ? ['bar'] : []).concat(e.bands ? ['band'] : []);
+    if (mode === 'kettlebell') return ['kb', 'bw'].concat(extra);
+    if (mode === 'bodyweight') return ['bw'].concat(extra);
+    if (mode === 'dumbbell') return ['db', 'bw'].concat(extra);
+    if (mode === 'barbell') return ['bb', 'bw'].concat(extra);
     if (mode === 'gym') return ['gym', 'bb', 'db', 'bw', 'bar', 'kb'];
     const list = ['bw'];
     if (e.kettlebell) list.push('kb');
     if (e.dumbbells) list.push('db');
     if (e.pullupBar) list.push('bar');
     if (e.bands) list.push('band');
-    if (e.gym) list.push('gym', 'bb', 'db', 'bar');
     if (e.barbell) list.push('bb');
+    if (mode !== 'home' && e.gym) list.push('gym', 'bb', 'db', 'bar');
     return Array.from(new Set(list));
+  }
+
+  // Parse "12, 16 kg" / "5-20 kg" into numbers.
+  function parseWeights(str) {
+    const nums = String(str || '').match(/\d+(\.\d+)?/g);
+    return nums ? nums.map(Number).sort((a, b) => a - b) : [];
+  }
+  // Suggest which bell / dumbbell to use for an exercise.
+  function suggestLoad(p, ex) {
+    const e = p.equipment || {};
+    const heavy = ['squat', 'hinge', 'carry', 'lunge'].includes(ex.pat);
+    if (ex.eq === 'kb') {
+      const w = parseWeights(e.kbWeights); if (!w.length) return '';
+      if (w.length === 1) return w[0] + ' kg';
+      return (heavy || ex.pat === 'cond' && /swing|sumo/i.test(ex.name) ? w[w.length - 1] : w[0]) + ' kg';
+    }
+    if (ex.eq === 'db') {
+      const w = parseWeights(e.dbWeights); if (!w.length) return '';
+      if (w.length === 1) return w[0] + ' kg each';
+      const lo = w[0], hi = w[w.length - 1];
+      const pick = heavy ? hi : ex.pat === 'arms' ? Math.round(lo + (hi - lo) * 0.3) : Math.round(lo + (hi - lo) * 0.6);
+      return pick + ' kg each';
+    }
+    return '';
   }
 
   function injuryList(p) {
@@ -396,22 +450,27 @@
 
   // Equipment preference ranking for a mode: first = primary.
   function eqRank(mode, eqs) {
-    const pref = mode === 'kettlebell' ? ['kb', 'bw']
-      : mode === 'dumbbell' ? ['db', 'bw']
+    const pref = mode === 'kettlebell' ? ['kb', 'bw', 'bar', 'band']
+      : mode === 'dumbbell' ? ['db', 'bw', 'bar', 'band']
+      : mode === 'barbell' ? ['bb', 'bw', 'bar', 'band']
+      : mode === 'home' ? ['kb', 'db', 'bb', 'bar', 'band', 'bw']
       : mode === 'gym' ? ['bb', 'gym', 'db', 'bar', 'kb', 'bw']
       : mode === 'bodyweight' ? ['bw', 'bar', 'band']
       : ['bb', 'gym', 'kb', 'db', 'bar', 'band', 'bw'];
     return pref.filter(x => eqs.includes(x));
   }
 
+  // Need a bench or squat rack: skipped at home unless you have them.
+  const NEEDS_BENCH = new Set(['bb_bench', 'db_incline', 'db_hip_thrust', 'db_bulgarian', 'gym_hip_thrust', 'db_pullover', 'bb_squat', 'bb_front_squat', 'bb_box_squat', 'bb_rev_lunge', 'bb_split_squat', 'bb_step_up', 'bb_good_morning', 'bb_calf']);
+  let NO_BENCH = false;
   function pickExercise(pattern, eqs, rank, avoid, used, rnd, history, mixOk) {
-    let cands = LIB.filter(e => e.pat === pattern && eqs.includes(e.eq) && !used.has(e.id) && !e.avoid.some(a => avoid.includes(a)));
+    let cands = LIB.filter(e => e.pat === pattern && eqs.includes(e.eq) && !used.has(e.id) && !e.avoid.some(a => avoid.includes(a)) && !(NO_BENCH && NEEDS_BENCH.has(e.id)));
     if (!cands.length) return null;
     // Prefer the highest ranked equipment available for this pattern
     const bestRank = Math.min(...cands.map(c => rank.indexOf(c.eq) < 0 ? 99 : rank.indexOf(c.eq)));
     let top = cands.filter(c => (rank.indexOf(c.eq) < 0 ? 99 : rank.indexOf(c.eq)) === bestRank);
     // Mix in the rest occasionally for variety
-    if (mixOk && rnd() < 0.25) top = cands;
+    if (mixOk && rnd() < mixOk) top = cands;
     // Prefer exercises not done in the last few sessions
     const recent = new Set((history || []).slice(-2).flat());
     const fresh = top.filter(c => !recent.has(c.id));
@@ -441,6 +500,8 @@
     const rank = eqRank(mode, eqs);
     const avoid = injuryList(p);
     const rnd = seeded(opts.seed || 'x');
+    const eqp = p.equipment || {};
+    NO_BENCH = !(eqp.bench && eqp.rack) && !(eqp.gym && mode !== 'home' && (mode === 'gym' || mode === 'auto' || p.trainWhere !== 'home'));
     const minutes = opts.minutes || p.sessionMin || 45;
     const nEx = type === 'mobility' ? 6 : minutes <= 25 ? 4 : minutes <= 35 ? 5 : minutes <= 50 ? 6 : 7;
     const used = new Set();
@@ -450,7 +511,7 @@
       const options = slot.split('|');
       let ex = null;
       for (const pat of options.sort(() => rnd() - 0.5)) {
-        ex = pickExercise(pat, eqs, rank, avoid, used, rnd, opts.history, mode === 'auto');
+        ex = pickExercise(pat, eqs, rank, avoid, used, rnd, opts.history, mode === 'home' ? 0.5 : mode === 'auto' ? 0.25 : 0);
         if (ex) break;
       }
       if (!ex) ex = pickExercise('core', eqs, rank, avoid, used, rnd, opts.history) || pickExercise('mobility', ['bw'], ['bw'], avoid, used, rnd);
@@ -458,7 +519,7 @@
       used.add(ex.id);
       const sr = setsRepsFor(ex, opts.goal || goalOf(p), i);
       if (opts.light) { sr.sets = Math.max(2, sr.sets - 1); }
-      exercises.push({ id: ex.id, name: ex.name, eq: ex.eq, pat: ex.pat, cue: ex.cue, sets: sr.sets, reps: sr.reps, rest: sr.rest, done: [] });
+      exercises.push({ id: ex.id, name: ex.name, eq: ex.eq, pat: ex.pat, cue: ex.cue, sets: sr.sets, reps: sr.reps, rest: sr.rest, load: suggestLoad(p, ex), done: [] });
     });
     if (opts.finisher && type !== 'mobility' && type !== 'cond') {
       const f = pickExercise('cond', eqs, rank, avoid, used, rnd, opts.history) || pickExercise('cond', ['bw'], ['bw'], avoid, used, rnd);
@@ -467,7 +528,7 @@
     // Warm-up and finisher
     const warmup = type === 'mobility' ? null : 'Warm-up 5 min: march or jog in place, 10 arm circles, 10 hip hinges, 10 bodyweight squats' + (mode === 'kettlebell' || eqs.includes('kb') ? ', 1 round of halos.' : '.');
     const met = exercises.length ? exercises.reduce((a, e) => a + (BY_ID[e.id] ? BY_ID[e.id].met : 5), 0) / exercises.length : 4;
-    const modeLabel = { kettlebell: 'Kettlebell', bodyweight: 'Bodyweight', dumbbell: 'Dumbbell', gym: 'Gym' }[mode];
+    const modeLabel = { kettlebell: 'Kettlebell', bodyweight: 'Bodyweight', dumbbell: 'Dumbbell', barbell: 'Barbell', gym: 'Gym', home: 'Home' }[mode];
     return {
       type, mode, title: (modeLabel ? modeLabel + ' ' : '') + tpl.title + (opts.light ? ' (light)' : ''),
       minutes, warmup, exercises, met: +met.toFixed(1),
@@ -569,6 +630,38 @@
     return { km: +km.toFixed(2), kcal };
   }
 
-  const API = { deadlineInfo, rateCap, clamp, dateKey, addDays, daysBetween, seeded, bmi, bmr, goalOf, baseTargets, adaptedTargets, dayTotals, calibrate, weeksToGoal, LIB, BY_ID, TEMPLATES, splitFor, buildSession, cardioSession, planDay, sessionKcal, overloadHint, stepsInfo, availableEq, PAT_GROUP };
+  // Which body area to train today with a chosen piece of equipment.
+  // Prefers today's planned focus, but avoids muscle groups trained yesterday or the day before.
+  function suggestFocus(p, key, past, plannedType) {
+    const y = past.find(d => daysBetween(d.date, key) === 1);
+    const y2 = past.find(d => daysBetween(d.date, key) === 2);
+    const hit = w => (w && w.completed && TEMPLATE_GROUPS[w.type]) ? TEMPLATE_GROUPS[w.type] : [];
+    const recent = hit(y && y.workout), older = hit(y2 && y2.workout);
+    const strength = ['full', 'upper', 'lower', 'push', 'pull', 'legs'];
+    const name = t => TEMPLATES[t].title.toLowerCase();
+    let type = strength.includes(plannedType) ? plannedType : 'full';
+    const clash = t => (TEMPLATE_GROUPS[t] || []).filter(g => recent.includes(g));
+    if (clash(type).length) {
+      const alt = ['upper', 'lower', 'push', 'pull', 'legs', 'cond'].find(t => !clash(t).length && !(TEMPLATE_GROUPS[t] || []).some(g => older.includes(g) && t !== 'cond'))
+        || ['upper', 'lower', 'cond'].find(t => !clash(t).length) || 'cond';
+      return { type: alt, reason: `Yesterday worked ${clash(type).join(' & ')}, so today focuses on ${name(alt)}.` };
+    }
+    return { type, reason: plannedType && strength.includes(plannedType) ? `Today's plan was ${name(type)}, so it stays that way with your chosen equipment.` : `Muscles are fresh, so today is ${name(type)}.` };
+  }
+
+  // Replace one exercise with another for the same movement using the same equipment.
+  function swapExercise(p, session, idx) {
+    const cur = session.exercises[idx]; if (!cur) return null;
+    const eqs = availableEq(p, session.mode && session.mode !== 'ai' ? session.mode : 'auto');
+    const avoid = injuryList(p), used = new Set(session.exercises.map(x => x.id));
+    const tried = new Set(cur.swapped || []); tried.add(cur.id);
+    let c = LIB.filter(e => e.pat === cur.pat && eqs.includes(e.eq) && !used.has(e.id) && !tried.has(e.id) && !e.avoid.some(a => avoid.includes(a)));
+    if (!c.length) c = LIB.filter(e => e.pat === cur.pat && eqs.includes(e.eq) && !used.has(e.id) && !e.avoid.some(a => avoid.includes(a)));
+    if (!c.length) return null;
+    const ex = c[Math.floor(Math.random() * c.length)];
+    return { id: ex.id, name: ex.name, eq: ex.eq, pat: ex.pat, cue: ex.cue, sets: cur.sets, reps: ex.reps, rest: cur.rest, load: suggestLoad(p, ex), done: [], swapped: Array.from(tried) };
+  }
+
+  const API = { swapExercise, suggestFocus, parseWeights, suggestLoad, deadlineInfo, rateCap, clamp, dateKey, addDays, daysBetween, seeded, bmi, bmr, goalOf, baseTargets, adaptedTargets, dayTotals, calibrate, weeksToGoal, LIB, BY_ID, TEMPLATES, splitFor, buildSession, cardioSession, planDay, sessionKcal, overloadHint, stepsInfo, availableEq, PAT_GROUP };
   if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.Engine = API;
 })(typeof window !== 'undefined' ? window : this);
