@@ -128,3 +128,8 @@ details.manual{margin:8px 0 12px}details.manual summary{color:var(--acc);font-si
 .dd.open .dd-list{display:block}.dd.open .dd-btn{border-color:var(--acc)}
 .dd-list label{display:flex;align-items:center;gap:10px;color:var(--txt);font-size:15px;padding:10px 8px;border-bottom:1px solid var(--line)}
 .dd-list label:last-child{border-bottom:0}.dd-list input{width:20px;height:20px;margin:0}
+.body-btn{gap:10px;padding:8px 12px;min-height:64px}
+.body-btn .mini{width:40px;height:62px;flex:none;display:flex;align-items:center;justify-content:center;background:var(--bg);border-radius:8px}
+.body-btn .mini .fig{height:58px;width:auto}
+.body-btn .bt{flex:1}.body-btn .bt b{display:block;font-size:15px}.body-btn .bt small{color:var(--mut)}
+.bodydd .dd-list{padding:8px}.bodydd .bodies{margin:0}

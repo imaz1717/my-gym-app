@@ -418,6 +418,7 @@
     const wk = E.weeksToGoal(p);
     let h = `<div class="card"><div class="mini-h">⚖️ Body</div><div class="calstats"><div><small>Now</small><b>${p.weightKg} kg</b></div><div><small>Target</small><b>${p.targetWeightKg} kg</b></div><div><small>BMI</small><b>${E.bmi(p).toFixed(1)}</b></div><div><small>ETA</small><b>${wk ? wk + ' wk' : '—'}</b></div></div>
       <div class="track"><div class="fill" style="width:${prog}%;background:var(--acc)"></div></div><small class="muted">${prog.toFixed(0)}% of the way from ${start} kg · goal: ${bt.goal === 'lose' ? 'fat loss' : bt.goal === 'gain' ? 'muscle gain' : 'recomposition'} → ${esc(p.targetBody)}</small>
+      ${bt.deadline ? `<p class="small aiinfo">${esc(deadlineText(p))}</p>` : ''}
       ${weightChart(ws)}<button class="primary" data-act="body">Log weight / waist / sleep</button></div>`;
     h += `<div class="card"><div class="mini-h">🎯 How your targets are set</div><div class="kv"><span>BMR (at rest)</span><b>${fmt(bt.bmr)} kcal</b><span>Maintenance (TDEE)</span><b>${fmt(bt.tdee)} kcal</b><span>${bt.delta < 0 ? 'Deficit' : 'Surplus'}${p.calibration ? ' (incl. trend fix ' + (p.calibration > 0 ? '+' : '') + p.calibration + ')' : ''}</span><b>${bt.delta > 0 ? '+' : ''}${fmt(bt.delta)} kcal</b><span>Base calories</span><b>${fmt(bt.kcal)} kcal</b><span>Protein</span><b>${bt.protein} g</b><span>Carbs / Fat</span><b>${bt.carbs} / ${bt.fat} g</b><span>Fibre</span><b>${bt.fiber} g</b><span>Water</span><b>${(bt.water / 1000).toFixed(1)} L</b><span>Steps</span><b>${fmt(bt.steps)}</b><span>Expected change</span><b>${bt.ratePerWeek ? (bt.goal === 'lose' ? '−' : '+') + bt.ratePerWeek + ' kg/wk' : '—'}</b></div><small class="muted">Each day's targets start here and then change based on the day before. Logging your weight weekly lets the app correct the plan from your real trend.</small></div>`;
     h += `<div class="card"><div class="mini-h">🤖 Ask your coach</div><div class="chat">${DB.chat.slice(-6).map(m => `<div class="msg ${m.role}">${esc(m.text).replace(/\n/g, '<br>')}</div>`).join('') || '<small class="muted">Ask anything: "What should I eat for dinner to hit protein?", "My knee hurts on lunges, what instead?"</small>'}</div><div class="row"><input id="cq" placeholder="Ask…"><button class="primary sm" data-act="ask">Send</button></div></div>`;
@@ -486,8 +487,21 @@
   // Photos picked during setup/edit live here until they're analysed (full-size images aren't stored).
   let PH = { body: null, equip: [] };
 
-  function bodyGrid(name, types, selected, sex) {
-    return `<div class="bodies ${types.length === 4 ? 'four' : ''}" data-grid="${name}">${types.map(t => `<button type="button" class="bodycard ${t === selected ? 'sel' : ''}" data-body="${name}" data-v="${t}">${window.Bodies.svg(t, sex)}<b>${window.Bodies.TYPES[t].label}</b><small>${window.Bodies.TYPES[t].sub}</small></button>`).join('')}</div><input type="hidden" name="${name}" value="${selected || ''}">`;
+  // Body-type picker as a dropdown: the button shows the chosen picture, the list shows all pictures.
+  function bodyPicker(name, types, selected, sex, placeholder) {
+    const B = window.Bodies, cur = B.TYPES[selected];
+    return `<div class="dd bodydd" data-name="${name}"><button type="button" class="dd-btn body-btn" data-dd="1">
+        ${cur ? `<span class="mini">${B.svg(selected, sex)}</span><span class="bt"><b>${cur.label}</b><small>${cur.sub}</small></span>` : `<span class="bt muted">${placeholder}</span>`}<i>▾</i></button>
+      <div class="dd-list"><div class="bodies ${types.length === 4 ? 'four' : ''}">${types.map(t => `<button type="button" class="bodycard ${t === selected ? 'sel' : ''}" data-body="${name}" data-v="${t}">${B.svg(t, sex)}<b>${B.TYPES[t].label}</b><small>${B.TYPES[t].sub}</small></button>`).join('')}</div></div>
+      <input type="hidden" name="${name}" value="${selected || ''}"></div>`;
+  }
+
+  function deadlineText(p) {
+    const t = E.baseTargets(p), d = t.deadline;
+    if (!d) return '';
+    const dir = t.goal === 'lose' ? 'lose' : 'gain', diff = Math.abs(p.targetWeightKg - p.weightKg).toFixed(1);
+    if (d.capped) return `⚠️ To ${dir} ${diff} kg in ${d.monthsLeft} months you'd need ${d.need} kg a week, which isn't safe. The plan goes as fast as is safe (${d.rate} kg/week) and you'll get there in about ${Math.round(d.etaWeeks / 4.35)} months instead.`;
+    return `🎯 To ${dir} ${diff} kg in ${d.monthsLeft} months: ${d.rate} kg a week. Your food, steps${t.push !== 'normal' ? ' and workouts (with a fat-burning finisher)' : ' and workouts'} are set for that.`;
   }
 
   function injuryLabel(inj) {
@@ -509,8 +523,8 @@
         <label>Daily activity (job + lifestyle)</label><select name="activity">${opt(p.activity || 'light', [['sedentary', 'Sedentary: desk job, little walking'], ['light', 'Light: some walking, training 2–3×/wk'], ['moderate', 'Moderate: on feet often / training 4–5×/wk'], ['active', 'Very active: physical job / training 6×/wk']])}</select>
       </fieldset>
       <fieldset><legend>Your body now</legend>
-        <p class="muted small">Tap the one that looks most like you, or upload a photo and the AI will judge it.</p>
-        ${bodyGrid('bodyType', window.Bodies.CURRENT, p.bodyType, sex)}
+        <label>Current body type</label>
+        ${bodyPicker('bodyType', window.Bodies.CURRENT, p.bodyType, sex, 'Choose your current body type')}
         <div class="photo-row">
           <div id="bodythumb">${bodyThumb ? `<img src="${bodyThumb}">` : '<div class="noimg">🧍</div>'}</div>
           <div><b>Upload your picture</b><small class="muted">Front view, fitted clothes, good light. It stays on your phone and is only sent to your AI to estimate body type and body fat.</small>
@@ -520,9 +534,11 @@
         <label>Body fat % (optional, if you know it)</label><input name="bodyFat" type="number" inputmode="decimal" value="${p.bodyFat || ''}">
       </fieldset>
       <fieldset><legend>Your target</legend>
-        <div class="row"><div><label>Target weight (kg)</label><input name="targetWeightKg" type="number" step="0.1" inputmode="decimal" required value="${p.targetWeightKg || ''}"></div><div><label>Pace</label><select name="pace">${opt(p.pace || 'normal', [['gentle', 'Gentle'], ['normal', 'Normal'], ['fast', 'Fast']])}</select></div></div>
+        <div class="row"><div><label>Target weight (kg)</label><input name="targetWeightKg" type="number" step="0.1" inputmode="decimal" required value="${p.targetWeightKg || ''}"></div><div style="${p.targetMonths ? 'opacity:.4' : ''}"><label>Pace${p.targetMonths ? ' (deadline set)' : ''}</label><select name="pace">${opt(p.pace || 'normal', [['gentle', 'Gentle'], ['normal', 'Normal'], ['fast', 'Fast']])}</select></div></div>
+        <label>Target time in months (optional)</label><select name="targetMonths">${opt(p.targetMonths || '', [['', 'No deadline (use pace)'], [1, '1 month'], [2, '2 months'], [3, '3 months'], [4, '4 months'], [5, '5 months'], [6, '6 months'], [8, '8 months'], [9, '9 months'], [12, '12 months'], [18, '18 months'], [24, '24 months']])}</select>
+        ${p.targetDate && p.weightKg && p.targetWeightKg ? `<p class="small aiinfo">${esc(deadlineText(p))}</p>` : ''}
         <label>Body you want</label>
-        ${bodyGrid('targetBody', window.Bodies.TARGET, p.targetBody, sex)}
+        ${bodyPicker('targetBody', window.Bodies.TARGET, p.targetBody, sex, 'Choose the body you want')}
       </fieldset>
       <fieldset><legend>Training</legend>
         <label>Where will you train?</label>
@@ -566,10 +582,11 @@
       if (card) {
         const name = card.dataset.body;
         form.querySelector(`input[name=${name}]`).value = card.dataset.v;
-        form.querySelectorAll(`[data-body=${name}]`).forEach(b => b.classList.toggle('sel', b === card));
+        redraw();
         return;
       }
-      if (ev.target.closest('[data-dd]')) { root.querySelector('#injdd').classList.toggle('open'); return; }
+      const ddb = ev.target.closest('[data-dd]');
+      if (ddb) { const dd = ddb.closest('.dd'); const was = dd.classList.contains('open'); form.querySelectorAll('.dd.open').forEach(x => x.classList.remove('open')); dd.classList.toggle('open', !was); return; }
       const pk = ev.target.closest('[data-pick]');
       if (!pk) return;
       const kind = pk.dataset.pick;
@@ -588,7 +605,7 @@
     });
     form.addEventListener('change', ev => {
       const t = ev.target;
-      if (t.name === 'sex') redraw();
+      if (t.name === 'sex' || t.name === 'targetMonths' || t.name === 'pace') redraw();
       if (t.name === 'trainWhere') root.querySelector('#homebox').classList.toggle('hide', t.value === 'gym');
       if (t.name && t.name.startsWith('inj_')) {
         const inj = {}; INJURIES.forEach(([k]) => inj[k] = !!form.querySelector(`[name=inj_${k}]`).checked);
@@ -617,6 +634,11 @@
     p.bodyType = g('bodyType') || ''; p.bodyFat = +g('bodyFat') || null; p.activity = g('activity');
     p.targetWeightKg = +g('targetWeightKg'); p.pace = g('pace'); p.targetBody = g('targetBody') || '';
     p.trainWhere = g('trainWhere') || '';
+    const months = +g('targetMonths') || null;
+    if (months !== (old && old.targetMonths || null) || (months && !p.targetDate)) {
+      p.targetMonths = months;
+      if (months) { const d = new Date(); d.setMonth(d.getMonth() + months); p.targetDate = E.dateKey(d); } else p.targetDate = null;
+    }
     p.trainDays = +g('trainDays'); p.sessionMin = +g('sessionMin');
     const eq = { bodyweight: true, gym: p.trainWhere === 'gym' || p.trainWhere === 'both' };
     const home = p.trainWhere === 'home' || p.trainWhere === 'both';
@@ -695,7 +717,7 @@
   function showPlanIntro(found) {
     const bt = E.baseTargets(DB.profile), wk = E.weeksToGoal(DB.profile);
     TAB = 'today'; render();
-    sheet(`<h3>Your plan is ready 🎉</h3>${(found || []).length ? `<p class="small aiinfo">🤖 ${found.map(esc).join('<br>')}</p>` : ''}<div class="kv"><span>Goal</span><b>${bt.goal === 'lose' ? 'Fat loss' : bt.goal === 'gain' ? 'Lean muscle gain' : 'Recomposition'} → ${esc((window.Bodies.TYPES[DB.profile.targetBody] || {}).label || '')}</b><span>Calories</span><b>${fmt(bt.kcal)} kcal/day</b><span>Protein</span><b>${bt.protein} g</b><span>Carbs / Fat</span><b>${bt.carbs} / ${bt.fat} g</b><span>Fibre</span><b>${bt.fiber} g</b><span>Water</span><b>${(bt.water / 1000).toFixed(1)} L</b><span>Steps</span><b>${fmt(bt.steps)}/day</b><span>Training</span><b>${DB.profile.trainDays}×/week ${({ gym: 'at the gym', home: 'at home', both: 'at gym & home' })[DB.profile.trainWhere] || ''}, ${E.splitFor(DB.profile.trainDays).join(' / ')}</b><span>Time to goal</span><b>${wk ? '~' + wk + ' weeks' : 'Maintain & recomp'}</b></div><p class="muted small">Next: open the Food tab once to set your diet preferences. Then log every meal (a photo is easiest), drink water and carry your phone for steps. Each morning the app adjusts targets from yesterday.</p><button class="primary" data-act="closeSheet">Let's go</button>`);
+    sheet(`<h3>Your plan is ready 🎉</h3>${(found || []).length ? `<p class="small aiinfo">🤖 ${found.map(esc).join('<br>')}</p>` : ''}<div class="kv"><span>Goal</span><b>${bt.goal === 'lose' ? 'Fat loss' : bt.goal === 'gain' ? 'Lean muscle gain' : 'Recomposition'} → ${esc((window.Bodies.TYPES[DB.profile.targetBody] || {}).label || '')}</b><span>Calories</span><b>${fmt(bt.kcal)} kcal/day</b><span>Protein</span><b>${bt.protein} g</b><span>Carbs / Fat</span><b>${bt.carbs} / ${bt.fat} g</b><span>Fibre</span><b>${bt.fiber} g</b><span>Water</span><b>${(bt.water / 1000).toFixed(1)} L</b><span>Steps</span><b>${fmt(bt.steps)}/day</b><span>Training</span><b>${DB.profile.trainDays}×/week ${({ gym: 'at the gym', home: 'at home', both: 'at gym & home' })[DB.profile.trainWhere] || ''}, ${E.splitFor(DB.profile.trainDays).join(' / ')}</b><span>Time to goal</span><b>${wk ? '~' + wk + ' weeks' : 'Maintain & recomp'}</b></div>${bt.deadline ? `<p class="small aiinfo">${esc(deadlineText(DB.profile))}</p>` : ''}<p class="muted small">Next: open the Food tab once to set your diet preferences. Then log every meal (a photo is easiest), drink water and carry your phone for steps. Each morning the app adjusts targets from yesterday.</p><button class="primary" data-act="closeSheet">Let's go</button>`);
   }
 
   function editProfile() {

@@ -60,17 +60,34 @@
     return 10 * p.weightKg + 6.25 * p.heightCm - 5 * p.age + (p.sex === 'f' ? -161 : 5);
   }
 
+  // Safe limits on how fast weight should change.
+  function rateCap(p, goal) { return goal === 'lose' ? Math.min(1.0, p.weightKg * 0.01) : 0.5; }
+
+  // Deadline info when the user set target months: what's needed vs what's safe.
+  function deadlineInfo(p, goal) {
+    if (!p.targetDate || goal === 'recomp') return null;
+    const now = p._today || dateKey(new Date());
+    const days = Math.max(7, daysBetween(now, p.targetDate));
+    const weeksLeft = days / 7;
+    const diff = Math.abs((p.targetWeightKg || p.weightKg) - p.weightKg);
+    const need = diff / weeksLeft;
+    const cap = rateCap(p, goal);
+    const rate = clamp(need, goal === 'lose' ? 0.1 : 0.05, cap);
+    return { weeksLeft: Math.round(weeksLeft), monthsLeft: +(days / 30.44).toFixed(1), need: +need.toFixed(2), rate: +rate.toFixed(2), capped: need > cap + 0.005, etaWeeks: Math.ceil(diff / rate - 0.01) };
+  }
+
   // Base (unadjusted) targets from the profile.
   function baseTargets(p) {
     const goal = goalOf(p);
     const B = bmr(p);
     const tdee = B * (ACTIVITY[p.activity] || 1.375);
+    const dl = deadlineInfo(p, goal);
     let delta = 0, ratePerWeek = 0;
     if (goal === 'lose') {
-      ratePerWeek = Math.min(RATE.lose[p.pace || 'normal'], p.weightKg * 0.01);
+      ratePerWeek = dl ? dl.rate : Math.min(RATE.lose[p.pace || 'normal'], p.weightKg * 0.01);
       delta = -ratePerWeek * 7700 / 7;
     } else if (goal === 'gain') {
-      ratePerWeek = RATE.gain[p.pace || 'normal'];
+      ratePerWeek = dl ? dl.rate : RATE.gain[p.pace || 'normal'];
       delta = ratePerWeek * 7700 / 7;
     } else {
       delta = p.targetBody === 'muscular' ? 100 : -150;
@@ -79,16 +96,26 @@
     const floor = Math.max(p.sex === 'f' ? 1200 : 1500, Math.ceil(B * 0.95 / 50) * 50);
     const kcal = Math.max(floor, r50(tdee + delta));
 
+    // Steps: base by goal, more when a deadline needs a faster loss or food can't go lower safely.
+    let steps = goal === 'lose' ? 10000 : goal === 'recomp' ? 9000 : 7500;
+    let push = 'normal';
+    if (goal === 'lose') {
+      if (ratePerWeek >= 0.6) { push = 'high'; steps += 2000; }
+      else if (ratePerWeek >= 0.45 && dl) { push = 'medium'; steps += 1000; }
+      const missing = (tdee + delta) < floor ? floor - (tdee + delta) : 0; // kcal/day the diet can't cover
+      if (missing > 0) steps += Math.min(4000, Math.round(missing / (0.04 * p.weightKg / 70) / 500) * 500);
+      steps = Math.min(15000, steps);
+    }
+
     const B_ = bmi(p);
     const h = p.heightCm / 100;
     // Reference weight for protein: don't over-prescribe when carrying a lot of fat.
     const refW = B_ > 27 ? Math.max(p.targetWeightKg || 0, 25 * h * h) : p.weightKg;
-    const protPerKg = goal === 'gain' ? 1.8 : 2.0;
+    const protPerKg = goal === 'gain' ? 1.8 : push === 'high' ? 2.2 : 2.0;
     const protein = r5(refW * protPerKg);
     return finishMacros({
-      goal, bmr: Math.round(B), tdee: Math.round(tdee), delta: Math.round(delta), ratePerWeek,
-      kcal, protein,
-      steps: goal === 'lose' ? 10000 : goal === 'recomp' ? 9000 : 7500,
+      goal, bmr: Math.round(B), tdee: Math.round(tdee), delta: Math.round(delta), ratePerWeek: +ratePerWeek.toFixed(2),
+      kcal, protein, steps, push, deadline: dl,
       water: r50(p.weightKg * 35),
       sodium: 2300
     }, p);
@@ -206,6 +233,7 @@
     const t = baseTargets(p);
     const diff = Math.abs((p.targetWeightKg || p.weightKg) - p.weightKg);
     if (!t.ratePerWeek || diff < 1) return null;
+    if (t.deadline) return t.deadline.etaWeeks;
     return Math.ceil(diff / t.ratePerWeek);
   }
 
@@ -432,6 +460,10 @@
       if (opts.light) { sr.sets = Math.max(2, sr.sets - 1); }
       exercises.push({ id: ex.id, name: ex.name, eq: ex.eq, pat: ex.pat, cue: ex.cue, sets: sr.sets, reps: sr.reps, rest: sr.rest, done: [] });
     });
+    if (opts.finisher && type !== 'mobility' && type !== 'cond') {
+      const f = pickExercise('cond', eqs, rank, avoid, used, rnd, opts.history) || pickExercise('cond', ['bw'], ['bw'], avoid, used, rnd);
+      if (f) exercises.push({ id: f.id, name: f.name + ' (finisher)', eq: f.eq, pat: f.pat, cue: f.cue + ' Go hard: 40 s on, 20 s off.', sets: 4, reps: '40 s', rest: 20, done: [] });
+    }
     // Warm-up and finisher
     const warmup = type === 'mobility' ? null : 'Warm-up 5 min: march or jog in place, 10 arm circles, 10 hip hinges, 10 bodyweight squats' + (mode === 'kettlebell' || eqs.includes('kb') ? ', 1 round of halos.' : '.');
     const met = exercises.length ? exercises.reduce((a, e) => a + (BY_ID[e.id] ? BY_ID[e.id].met : 5), 0) / exercises.length : 4;
@@ -471,13 +503,15 @@
     const y2Done = y2 && y2.workout && y2.workout.completed && TEMPLATE_GROUPS[y2.workout.type] && TEMPLATE_GROUPS[y2.workout.type].length;
     const note = [];
     const minutes = p.sessionMin || 45;
+    const push = baseTargets(p).push;
+    const walkMin = push === 'high' ? 45 : push === 'medium' ? 40 : 30;
     const history = past.map(d => d.workout && d.workout.exercises ? d.workout.exercises.map(e => e.id) : []).filter(a => a.length);
     const yMissed = y && y.workout && y.workout.source === 'plan' && !y.workout.completed && TEMPLATE_GROUPS[y.workout.type] && TEMPLATE_GROUPS[y.workout.type].length;
 
     // Weekly volume reached → recovery
     if (doneSessions.length >= (p.trainDays || 3)) {
       note.push(`You've done ${doneSessions.length} sessions in the last 7 days, which meets your weekly goal. Today is active recovery.`);
-      const s = cardioSession(p, 30, 'walk'); s.type = 'cardio'; s.note = note; return { session: s, rotation: rot };
+      const s = cardioSession(p, walkMin, 'walk'); s.type = 'cardio'; s.note = note; return { session: s, rotation: rot };
     }
     // Two hard days in a row → rest (unless 6-day plan)
     if (yDone && y2Done && (p.trainDays || 3) < 6) {
@@ -504,9 +538,10 @@
     // Low-frequency plans: rest days between full-body sessions
     if ((p.trainDays || 3) <= 3 && yDone) {
       note.push('Rest day between full-body sessions. Go for a walk and hit your step target.');
-      const s = cardioSession(p, 30, 'walk'); s.note = note; return { session: s, rotation: rot };
+      const s = cardioSession(p, walkMin, 'walk'); s.note = note; return { session: s, rotation: rot };
     }
-    const s = buildSession(p, { type, seed: key, minutes, history });
+    const s = buildSession(p, { type, seed: key, minutes, history, finisher: push !== 'normal' });
+    if (push !== 'normal') note.push(`To reach your target on time, this session ends with a ${push === 'high' ? '10' : '6'}-minute fat-burning finisher.`);
     s.note = note;
     return { session: s, rotation: rot, advances: type === split[rot % split.length] };
   }
@@ -534,6 +569,6 @@
     return { km: +km.toFixed(2), kcal };
   }
 
-  const API = { clamp, dateKey, addDays, daysBetween, seeded, bmi, bmr, goalOf, baseTargets, adaptedTargets, dayTotals, calibrate, weeksToGoal, LIB, BY_ID, TEMPLATES, splitFor, buildSession, cardioSession, planDay, sessionKcal, overloadHint, stepsInfo, availableEq, PAT_GROUP };
+  const API = { deadlineInfo, rateCap, clamp, dateKey, addDays, daysBetween, seeded, bmi, bmr, goalOf, baseTargets, adaptedTargets, dayTotals, calibrate, weeksToGoal, LIB, BY_ID, TEMPLATES, splitFor, buildSession, cardioSession, planDay, sessionKcal, overloadHint, stepsInfo, availableEq, PAT_GROUP };
   if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.Engine = API;
 })(typeof window !== 'undefined' ? window : this);
