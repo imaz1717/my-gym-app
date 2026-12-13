@@ -4,3 +4,6 @@ app/build/
 local.properties
 *.iml
 .idea/
+GymCoach.xcodeproj/
+ios/Info.plist
+build/

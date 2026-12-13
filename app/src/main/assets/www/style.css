@@ -252,3 +252,9 @@ h1{font-size:30px;font-weight:800;letter-spacing:-.5px;margin:0}
 .list button:last-child{border-bottom:0}.list button span{width:24px;text-align:center}.list button i{margin-left:auto;font-style:normal;color:var(--mut)}
 .list button.red{color:var(--bad)}
 .st input::placeholder{color:#4a5752}
+/* iPhone: safe areas + stop zoom-on-focus */
+body{padding-top:env(safe-area-inset-top)}
+.sheet-body{padding-bottom:calc(28px + env(safe-area-inset-bottom))}
+#timer{top:calc(12px + env(safe-area-inset-top))}
+#fab{bottom:calc(84px + env(safe-area-inset-bottom))}
+@supports (-webkit-touch-callout: none){input,select,textarea{font-size:16px}}
