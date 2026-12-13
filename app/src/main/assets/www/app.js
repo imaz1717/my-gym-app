@@ -671,6 +671,7 @@
   };
 
   load();
+  refreshSteps();
   if (DB.profile) { ensureDay(today()); }
   render();
 })();
