@@ -16,6 +16,7 @@
     DB.state = DB.state || { rotation: 0 }; DB.exLog = DB.exLog || {}; DB.recentFoods = DB.recentFoods || []; DB.chat = DB.chat || [];
   }
   function save() {
+    try { scheduleBackup(); } catch (e) { }
     try { localStorage.setItem(STORE, JSON.stringify(DB)); }
     catch (e) { pruneThumbs(7); try { localStorage.setItem(STORE, JSON.stringify(DB)); } catch (e2) { toast('Storage full: export a backup and clear old photos'); } }
   }
@@ -330,6 +331,7 @@
     let h = `<header class="top"><div class="avatar" data-act="tab" data-tab="me">${esc((p.name || 'U')[0].toUpperCase())}</div><div class="top-t"><small>${dateLbl}</small><b>${hello}${p.name ? ', ' + esc(p.name.split(' ')[0]) : ''}</b></div>${superChip()}</header>`;
     h += weekNav();
     h += goalsCard(VIEW);
+    if (AI.hasNative() && window.Native.autoBackup && !DB.settings.backupFolder && DB.state.bkNagged !== today()) h += `<div class="card warn bkwarn"><span data-act="backupSheet">💾 <b>Protect your history.</b> Turn on auto-backup so reinstalling or a new phone doesn't wipe it. <u>Turn on</u></span><button class="x" data-act="dismissBk">✕</button></div>`;
     if (!DB.settings.key) h += `<div class="card warn" data-act="aiSettings">🔑 Add your AI key to log meals from photos. <u>Set up</u></div>`;
     // Activity rings
     const kcalPct = Math.round(e.kcal / t.kcal * 100), stepPct = Math.round(steps / t.steps * 100), protPct = Math.round(e.protein / t.protein * 100);
@@ -794,7 +796,7 @@
     // Plan numbers
     h += `<div class="card"><div class="sec-h">YOUR PLAN</div><div class="kv"><span>Maintenance (TDEE)</span><b>${fmt(bt.tdee)} kcal</b><span>${bt.delta < 0 ? 'Deficit' : 'Surplus'}${p.calibration ? ' (incl. trend fix)' : ''}</span><b>${bt.delta > 0 ? '+' : ''}${fmt(bt.delta)} kcal</b><span>Base calories</span><b>${fmt(bt.kcal)} kcal</b><span>Protein · Carbs · Fat</span><b>${bt.protein} · ${bt.carbs} · ${bt.fat} g</b><span>Fibre · Water</span><b>${bt.fiber} g · ${(bt.water / 1000).toFixed(1)} L</b><span>Steps</span><b>${fmt(bt.steps)}</b><span>Expected change</span><b>${bt.ratePerWeek ? (bt.goal === 'lose' ? '−' : '+') + bt.ratePerWeek + ' kg/wk' : '—'}</b></div></div>`;
     // Settings list
-    h += `<div class="list">${[['editProfile', '👤', 'Profile & goals'], ['foodPrefs', '🍽️', 'Food preferences'], ['themeSheet', '🎨', 'Appearance'], ['aiSettings', '🔑', 'AI settings'], ['backup', '💾', 'Export backup'], ['restore', '📂', 'Import backup']].map(([a, i, l]) => `<button data-act="${a}"><span>${i}</span>${l}<i>›</i></button>`).join('')}<button data-act="reset" class="red"><span>🗑️</span>Reset everything<i>›</i></button></div>
+    h += `<div class="list">${[['editProfile', '👤', 'Profile & goals'], ['foodPrefs', '🍽️', 'Food preferences'], ['themeSheet', '🎨', 'Appearance'], ['aiSettings', '🔑', 'AI settings'], ['backupSheet', '💾', 'Backup & restore' + (DB.settings.backupFolder ? ' · on' : ' · off')]].map(([a, i, l]) => `<button data-act="${a}"><span>${i}</span>${l}<i>›</i></button>`).join('')}<button data-act="reset" class="red"><span>🗑️</span>Reset everything<i>›</i></button></div>
       <p class="foot">GymCoach · your data stays on this phone. Not medical advice: check with a doctor before big changes, especially with health conditions.</p>`;
     return h;
   }
@@ -892,7 +894,7 @@
     const opt = (val, list) => list.map(([v, l]) => `<option value="${v}" ${String(val) === String(v) ? 'selected' : ''}>${l}</option>`).join('');
     const bodyThumb = PH.body ? 'data:image/jpeg;base64,' + PH.body.thumb : p.bodyPhoto;
     return `<form id="pf" class="pf">
-      ${first ? '<h2>Let\'s build your plan 💪</h2><p class="muted">Answer once. You can change anything later in Me → Edit profile.</p>' : '<h3>Edit profile & goals</h3>'}
+      ${first ? '<h2>Let\'s build your plan 💪</h2><p class="muted">Answer once. You can change anything later in Me → Edit profile.</p>' + (AI.hasNative() ? '<button type="button" class="ghost restore1" id="restore1">📂 Used GymCoach before? Restore your backup</button>' : '') : '<h3>Edit profile & goals</h3>'}
       <fieldset><legend>About you</legend>
         <label>Name</label><input name="name" value="${esc(p.name || '')}">
         <div class="row"><div><label>Sex</label><select name="sex">${opt(sex, [['m', 'Male'], ['f', 'Female']])}</select></div><div><label>Age</label><input name="age" type="number" inputmode="numeric" required value="${p.age || ''}"></div></div>
@@ -1002,6 +1004,7 @@
       if (root.scrollTop !== undefined) root.scrollTop = y; window.scrollTo(0, y);
     }
     form.onsubmit = ev => { ev.preventDefault(); submitProfile(form, p); };
+    const r1 = form.querySelector('#restore1'); if (r1) r1.onclick = () => restore();
   }
 
   function readProfile(form, old, partial) {
@@ -1145,10 +1148,58 @@
       const txt = await AI.call('openFile');
       const d = JSON.parse(txt);
       if (!d.profile || !d.days) throw new Error('Not a GymCoach backup');
-      if (!confirm('Replace all current data with this backup?')) return;
-      const key = DB.settings.key; DB = d; DB.settings.key = DB.settings.key || key; load2(); save(); render(); toast('Backup restored');
+      if (DB.profile && !confirm('Replace all current data with this backup?')) return;
+      const keep = { key: DB.settings.key, provider: DB.settings.provider, backupFolder: DB.settings.backupFolder };
+      DB = d; DB.settings = Object.assign({}, DB.settings || {}, { key: DB.settings && DB.settings.key || keep.key, backupFolder: keep.backupFolder || (DB.settings && DB.settings.backupFolder) });
+      load2(); save(); applyTheme(); $('#nav').style.display = ''; TAB = 'today'; VIEW = today(); render();
+      toast(`Restored ${Object.keys(DB.days).length} days of history`);
+      if (!DB.settings.backupFolder) setTimeout(backupSheet, 800);
     } catch (e) { if (e.message !== 'cancelled') toast(e.message); }
   }
+
+  // ---------------- auto-backup (Android: a folder you choose, survives reinstall) ----------------
+  let backupTimer = null;
+  function backupData() { return JSON.stringify(Object.assign({}, DB, { settings: Object.assign({}, DB.settings, { key: '' }) })); }
+  function scheduleBackup() {
+    if (!DB.settings || !DB.settings.backupFolder || !AI.hasNative() || !window.Native.autoBackup) return;
+    clearTimeout(backupTimer);
+    backupTimer = setTimeout(runBackup, 15000);
+  }
+  async function runBackup(manual) {
+    clearTimeout(backupTimer);
+    try {
+      await AI.call('autoBackup', backupData());
+      DB.state.lastBackup = Date.now();
+      try { localStorage.setItem(STORE, JSON.stringify(DB)); } catch (e) { }
+      if (manual) toast('✅ Backed up');
+    } catch (e) {
+      if (/folder/i.test(e.message)) { DB.settings.backupFolder = null; try { localStorage.setItem(STORE, JSON.stringify(DB)); } catch (x) { } }
+      if (manual) toast('Backup failed: ' + e.message);
+    }
+  }
+  function ago(ts) {
+    if (!ts) return 'never';
+    const m = Math.round((Date.now() - ts) / 60000);
+    return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago';
+  }
+  function backupSheet() {
+    const on = !!DB.settings.backupFolder;
+    sheet(`<h3>Backup & restore</h3>
+      <div class="bk ${on ? 'on' : ''}"><b>${on ? '✅ Auto-backup is on' : '⚠️ Auto-backup is off'}</b><small>${on ? `Folder: ${esc(DB.settings.backupFolder)} · last backup ${ago(DB.state.lastBackup)}` : 'If you uninstall the app or change phones, your history is lost.'}</small></div>
+      <p class="muted small">GymCoach saves <b>GymCoach-backup.json</b> into a folder on your phone after every change, plus a weekly copy (last 4 weeks are kept). Files in that folder stay even if you uninstall GymCoach. On a new install, tap <b>Restore</b> on the first screen and pick the file.</p>
+      <p class="muted small">Tip: choose or create a folder like <b>Documents/GymCoach</b>. To survive losing the phone too, copy the file to Google Drive now and then. Your AI key is never put in the backup.</p>
+      <button class="primary" id="bkpick">${on ? 'Change folder' : 'Choose backup folder'}</button>
+      ${on ? '<button class="ghost" id="bknow">Back up now</button>' : ''}
+      <button class="ghost" data-act="backup">Save a copy to Downloads</button>
+      <button class="ghost" data-act="restore">Restore from a backup file</button>`, s => {
+      s.querySelector('#bkpick').onclick = async () => {
+        try { const name = await AI.call('pickBackupFolder'); DB.settings.backupFolder = name; save(); await runBackup(true); backupSheet(); }
+        catch (e) { if (e.message !== 'cancelled') toast(e.message); }
+      };
+      const n = s.querySelector('#bknow'); if (n) n.onclick = async () => { await runBackup(true); backupSheet(); };
+    });
+  }
+
   function load2() { DB.state = DB.state || { rotation: 0 }; DB.exLog = DB.exLog || {}; DB.recentFoods = DB.recentFoods || []; DB.chat = DB.chat || []; }
 
 
@@ -1208,6 +1259,8 @@
     summary: () => showSummary(ensureDay(VIEW).workout),
     addFood: el => addFoodSheet(el.dataset.m),
     fab: () => fabSheet(),
+    backupSheet: () => backupSheet(),
+    dismissBk: () => { DB.state.bkNagged = today(); save(); render(); },
     themeSheet: () => themeSheet(),
     awardsSheet: () => awardsSheet(),
     equipPick: el => equipSheet(el.dataset.m),
