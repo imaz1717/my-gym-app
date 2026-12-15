@@ -119,11 +119,26 @@ public class MainActivity extends Activity implements SensorEventListener {
 
     // ---------- Health Connect ----------
     private void launchHealthPermission() {
+        String why;
         try {
             startActivityForResult(HealthSteps.permissionIntent(this), REQ_HC);
+            return;
         } catch (Throwable e) {
-            Toast.makeText(this, "Couldn't open Health Connect", Toast.LENGTH_LONG).show();
+            why = e.getClass().getSimpleName() + ": " + e.getMessage();
+            android.util.Log.e("GymCoach", "Health Connect permission request failed", e);
         }
+        // Fallback: open GymCoach's page inside Health Connect so Steps can be switched on by hand.
+        String[] actions = {"android.health.connect.action.MANAGE_HEALTH_PERMISSIONS", "android.health.connect.action.HEALTH_HOME_SETTINGS", "androidx.health.ACTION_HEALTH_CONNECT_SETTINGS"};
+        for (String a : actions) {
+            try {
+                Intent i = new Intent(a);
+                if (a.endsWith("MANAGE_HEALTH_PERMISSIONS")) i.putExtra(Intent.EXTRA_PACKAGE_NAME, getPackageName());
+                startActivity(i);
+                Toast.makeText(this, "Turn on Steps for GymCoach, then come back", Toast.LENGTH_LONG).show();
+                return;
+            } catch (Throwable ignored) { }
+        }
+        Toast.makeText(this, "Couldn't open Health Connect (" + why + ")", Toast.LENGTH_LONG).show();
     }
 
     /** Reads the last 30 days of steps from Health Connect into a local cache, then tells the page. */
