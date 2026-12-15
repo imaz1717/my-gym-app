@@ -357,3 +357,4 @@ h1,.hero h2,.big2,.g-in b,.sum-stats b,.aws-hero>b{letter-spacing:-.6px}
 .g-in{top:84px}
 .eqc span,.ms-ic,.addgrid span,.cav,.list button span,.quick button,.sec-h .emo{filter:grayscale(1) brightness(1.25) contrast(.9)}
 .eqc.sel span{filter:none}
+.src{font-size:11px;color:var(--mut);margin-top:-2px;letter-spacing:.3px}

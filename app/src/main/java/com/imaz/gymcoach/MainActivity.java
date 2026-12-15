@@ -51,6 +51,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     private static final int REQ_GALLERY = 102;
     private static final int REQ_OPEN = 103;
     private static final int REQ_PERM = 201;
+    private static final int REQ_HC = 202;
 
     private WebView web;
     private SensorManager sensors;
@@ -89,19 +90,89 @@ public class MainActivity extends Activity implements SensorEventListener {
         sensors = (SensorManager) getSystemService(Context.SENSOR_SERVICE);
         stepSensor = sensors == null ? null : sensors.getDefaultSensor(Sensor.TYPE_STEP_COUNTER);
 
-        SharedPreferences sp = getSharedPreferences("app", MODE_PRIVATE);
-        if (stepSensor != null && !hasStepPermission(this) && !sp.getBoolean("askedSteps", false)) {
-            sp.edit().putBoolean("askedSteps", true).apply();
-            requestPermissions(new String[]{Manifest.permission.ACTIVITY_RECOGNITION}, REQ_PERM);
-        }
+        final SharedPreferences sp = getSharedPreferences("app", MODE_PRIVATE);
         if (hasStepPermission(this)) StepJobService.schedule(this);
+        // Prefer Health Connect (same numbers as the Pixel health app). Fall back to the raw step sensor.
+        pool.execute(() -> {
+            boolean hcAvail = false, hcOk = false;
+            try { hcAvail = HealthSteps.isAvailable(this); hcOk = hcAvail && HealthSteps.hasPermission(this); } catch (Throwable ignored) { }
+            final boolean avail = hcAvail, ok = hcOk;
+            runOnUiThread(() -> {
+                if (avail && !ok && !sp.getBoolean("askedHC", false)) {
+                    sp.edit().putBoolean("askedHC", true).apply();
+                    launchHealthPermission();
+                } else if (!avail && stepSensor != null && !hasStepPermission(this) && !sp.getBoolean("askedSteps", false)) {
+                    sp.edit().putBoolean("askedSteps", true).apply();
+                    requestPermissions(new String[]{Manifest.permission.ACTIVITY_RECOGNITION}, REQ_PERM);
+                }
+            });
+        });
     }
 
     @Override
     protected void onResume() {
         super.onResume();
         startSteps();
+        refreshHealth();
         js("window.onNativeResume && window.onNativeResume()");
+    }
+
+    // ---------- Health Connect ----------
+    private void launchHealthPermission() {
+        try {
+            startActivityForResult(HealthSteps.permissionIntent(this), REQ_HC);
+        } catch (Throwable e) {
+            Toast.makeText(this, "Couldn't open Health Connect", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    /** Reads the last 30 days of steps from Health Connect into a local cache, then tells the page. */
+    private void refreshHealth() {
+        pool.execute(() -> {
+            SharedPreferences sp = getSharedPreferences("steps", MODE_PRIVATE);
+            String status;
+            try {
+                int st = HealthSteps.sdkStatus(this);
+                if (st == 3) {
+                    if (HealthSteps.hasPermission(this)) {
+                        JSONObject days = HealthSteps.readDays(this, 30);
+                        sp.edit().putString("hcDays", days.toString()).apply();
+                        status = "granted";
+                    } else status = "available";
+                } else status = st == 2 ? "update" : "unsupported";
+            } catch (Throwable e) {
+                status = sp.getString("hcStatus", "unsupported");
+            }
+            sp.edit().putString("hcStatus", status).apply();
+            js("window.onNativeResume && window.onNativeResume()");
+        });
+    }
+
+    private String stepsJson() {
+        try {
+            JSONObject base = new JSONObject(StepStore.json(getApplicationContext(), stepSensor != null, hasStepPermission(this)));
+            SharedPreferences sp = getSharedPreferences("steps", MODE_PRIVATE);
+            String status = sp.getString("hcStatus", "unsupported");
+            base.put("hc", status);
+            if ("granted".equals(status)) {
+                JSONObject days = base.getJSONObject("days");
+                JSONObject hc = new JSONObject(sp.getString("hcDays", "{}"));
+                Iterator<String> it = hc.keys();
+                while (it.hasNext()) {
+                    String k = it.next();
+                    long v = hc.optLong(k, 0);
+                    if (v > 0 || !days.has(k)) days.put(k, v);
+                }
+                base.put("available", true);
+                base.put("granted", true);
+                base.put("source", "hc");
+            } else {
+                base.put("source", "sensor");
+            }
+            return base.toString();
+        } catch (Exception e) {
+            return StepStore.json(getApplicationContext(), stepSensor != null, hasStepPermission(this));
+        }
     }
 
     @Override
@@ -161,6 +232,15 @@ public class MainActivity extends Activity implements SensorEventListener {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_HC) {
+            boolean ok = false;
+            try { ok = HealthSteps.grantedFromResult(resultCode, data); } catch (Throwable ignored) { }
+            if (!ok && stepSensor != null && !hasStepPermission(this)) {
+                requestPermissions(new String[]{Manifest.permission.ACTIVITY_RECOGNITION}, REQ_PERM);
+            }
+            refreshHealth();
+            return;
+        }
         final String id = pendingId;
         pendingId = null;
         if (resultCode != RESULT_OK) {
@@ -247,7 +327,23 @@ public class MainActivity extends Activity implements SensorEventListener {
     private class Bridge {
         @JavascriptInterface
         public String getSteps() {
-            return StepStore.json(getApplicationContext(), stepSensor != null, hasStepPermission(MainActivity.this));
+            return stepsJson();
+        }
+
+        @JavascriptInterface
+        public void requestHealthConnect() {
+            runOnUiThread(() -> {
+                String st = getSharedPreferences("steps", MODE_PRIVATE).getString("hcStatus", "");
+                if ("update".equals(st)) {
+                    try {
+                        startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=com.google.android.apps.healthdata&url=healthconnect%3A%2F%2Fonboarding")));
+                    } catch (Exception e) {
+                        Toast.makeText(MainActivity.this, "Install Health Connect from the Play Store", Toast.LENGTH_LONG).show();
+                    }
+                } else {
+                    launchHealthPermission();
+                }
+            });
         }
 
         @JavascriptInterface

@@ -719,13 +719,15 @@
     const info = E.stepsInfo(steps, p);
     let h = `<header class="pg"><h1>Walk</h1><div class="streak ${awards().run.move ? '' : 'off'}">${__ic('flame')}<b>${awards().run.move}</b></div></header>`;
     if (VIEW !== today()) h += dayNav();
-    if (AI.hasNative() && !STEPS.available) h += `<div class="card warn">This phone has no step-counter sensor. Add steps manually below.</div>`;
-    else if (AI.hasNative() && !STEPS.granted) h += `<div class="card warn" data-act="stepPerm">👟 Allow <b>Physical activity</b> permission so I can count your steps. <u>Allow</u></div>`;
+    const hc = STEPS.hc;
+    if (AI.hasNative() && (hc === 'available' || hc === 'update')) h += `<div class="card warn" data-act="hcConnect">❤️ <b>Connect Health Connect</b> for accurate steps: the same count as your phone's health app, with watch steps included. <u>${hc === 'update' ? 'Install' : 'Connect'}</u></div>`;
+    else if (AI.hasNative() && STEPS.source !== 'hc' && !STEPS.available) h += `<div class="card warn">This phone has no step-counter sensor. Add steps manually below.</div>`;
+    else if (AI.hasNative() && STEPS.source !== 'hc' && !STEPS.granted) h += `<div class="card warn" data-act="stepPerm">👟 Allow <b>Physical activity</b> permission so I can count your steps. <u>Allow</u></div>`;
     // Gauge
     const f = Math.min(1, steps / t), R = 120, C = Math.PI * R;
     h += `<div class="card gauge"><svg viewBox="0 0 280 160"><path d="M20,150 A120,120 0 0 1 260,150" stroke="var(--line)" stroke-width="18" fill="none" stroke-linecap="round"/><path d="M20,150 A120,120 0 0 1 260,150" stroke="url(#gg)" stroke-width="18" fill="none" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - f)}"/><defs><linearGradient id="gg"><stop offset="0" stop-color="var(--act2)"/><stop offset="1" stop-color="var(--act)"/></linearGradient></defs></svg>
       <div class="g-in"><small>STEPS ${VIEW === today() ? 'TODAY' : ''}</small><b>${fmt(steps)}</b><span>Goal ${fmt(t)} · ${Math.round(f * 100)}%</span></div>
-      <div class="gstats"><div><b>${info.km}</b><small>KM</small></div><div><b>${Math.round(steps / 100)}</b><small>ACTIVE MIN</small></div><div><b>${info.kcal}</b><small>KCAL</small></div><div><b>${fmt(Math.max(0, t - steps))}</b><small>TO GO</small></div></div></div>`;
+      ${STEPS.source === 'hc' ? '<div class="src">Synced from Health Connect</div>' : STEPS.source === 'ios' ? '' : AI.hasNative() ? '<div class="src">From phone sensor</div>' : ''}<div class="gstats"><div><b>${info.km}</b><small>KM</small></div><div><b>${Math.round(steps / 100)}</b><small>ACTIVE MIN</small></div><div><b>${info.kcal}</b><small>KCAL</small></div><div><b>${fmt(Math.max(0, t - steps))}</b><small>TO GO</small></div></div></div>`;
     // This week (Strava weekly summary)
     const ws = weekStart(today()); let wkSteps = 0; const bars = [];
     for (let i = 0; i < 7; i++) { const k = E.addDays(ws, i), v = k > today() ? 0 : stepsForDay(k); wkSteps += v; bars.push({ k, v, t: (DB.days[k] && DB.days[k].targets && DB.days[k].targets.steps) || t, fut: k > today() }); }
@@ -1230,6 +1232,7 @@
     skipWk: () => { const w = ensureDay(VIEW).workout; w.skipped = true; save(); render(); toast("Skipped. It moves to tomorrow."); },
     undoWk: () => { const w = ensureDay(VIEW).workout; w.completed = false; if (w.rotationCounted) { DB.state.rotation = Math.max(0, DB.state.rotation - 1); w.rotationCounted = false; } save(); render(); },
     changeWk: () => changeWorkout(),
+    hcConnect: () => { try { window.Native.requestHealthConnect(); } catch (e) { } },
     stepPerm: () => { try { window.Native.requestStepPermission(); } catch (e) { } },
     addSteps: el => {
       const d = ensureDay(VIEW); let n = el.dataset.n;

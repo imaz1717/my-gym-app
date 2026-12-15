@@ -1,12 +1,13 @@
 plugins {
     id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
 }
 
 def runNumber = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger()
 
 android {
     namespace 'com.imaz.gymcoach'
-    compileSdk 34
+    compileSdk 35
 
     defaultConfig {
         applicationId 'com.imaz.gymcoach'
@@ -43,8 +44,16 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 
+    kotlinOptions { jvmTarget = '17' }
+
     lint {
         checkReleaseBuilds false
         abortOnError false
     }
+}
+
+dependencies {
+    // Health Connect: the same steps as your Pixel's health app (phone + watch, deduplicated)
+    implementation 'androidx.health.connect:connect-client:1.1.0'
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1'
 }
