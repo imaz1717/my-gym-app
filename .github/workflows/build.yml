@@ -23,10 +23,15 @@ jobs:
       - name: Build release APK
         run: gradle :app:assembleRelease --stacktrace
       - run: cp app/build/outputs/apk/release/app-release.apk GymCoach-v1.0.${{ github.run_number }}.apk
-      - uses: actions/upload-artifact@v4
+      - uses: softprops/action-gh-release@v2
         with:
-          name: android
-          path: GymCoach-v1.0.${{ github.run_number }}.apk
+          tag_name: v1.0.${{ github.run_number }}
+          name: GymCoach v1.0.${{ github.run_number }}
+          body: |
+            **Android:** download the .apk on your phone and install it. Updates install over the old version and keep your data.
+            **iPhone:** download the -unsigned.ipa (added a few minutes later) and install it with Sideloadly. See README.
+          files: GymCoach-v1.0.${{ github.run_number }}.apk
+          make_latest: true
 
   ios:
     runs-on: macos-latest
@@ -48,25 +53,13 @@ jobs:
           mkdir Payload
           cp -R build/Build/Products/Release-iphoneos/GymCoach.app Payload/
           zip -qry GymCoach-v1.0.${{ github.run_number }}-unsigned.ipa Payload
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ios
-          path: GymCoach-v1.0.${{ github.run_number }}-unsigned.ipa
-
-  release:
-    needs: [android, ios]
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          path: out
-          merge-multiple: true
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}
           name: GymCoach v1.0.${{ github.run_number }}
           body: |
             **Android:** download the .apk on your phone and install it. Updates install over the old version and keep your data.
-            **iPhone:** download the -unsigned.ipa and install it with Sideloadly or AltStore (signs it with your Apple ID). See README.
-          files: out/*
+            **iPhone:** download the -unsigned.ipa (added a few minutes later) and install it with Sideloadly. See README.
+          files: GymCoach-v1.0.${{ github.run_number }}-unsigned.ipa
           make_latest: true
+
